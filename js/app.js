@@ -1,7 +1,7 @@
 // Interface « revue d'incidents » : rendu de l'état reçu de l'hôte et saisie des actions.
-import { Net, rid } from './net.js?v=9';
-import { makeAblyPeer } from './ably-peer.js?v=9';
-import * as G from './game.js?v=9';
+import { Net, rid } from './net.js?v=10';
+import { makeAblyPeer } from './ably-peer.js?v=10';
+import * as G from './game.js?v=10';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -88,7 +88,7 @@ let net = null;
 async function makeNet() {
   const opts = { room, cid, name: myName || defaultName, onState, onEmo, onStatus, debug: qs.has('debug') ? (...a) => console.debug(...a) : null };
   if (window.ABLY_KEY && !qs.has('p2p')) {
-    if (!window.AblyPubSub && !(await loadScript('vendor/ably-device.min.js?v=9'))) return null;
+    if (!window.AblyPubSub && !(await loadScript('vendor/ably-device.min.js?v=10'))) return null;
     const Peer = makeAblyPeer({ Ably: window.AblyPubSub, key: window.ABLY_KEY, room, clientId: cid });
     // battements plus espacés : chaque message compte dans le quota gratuit
     return new Net({ ...opts, Peer, timing: { hb: 4000, chb: 4000, lost: 13000, peerLost: 15000, connTO: 7000, claim: 8000, grace: 16000 } });
@@ -314,9 +314,15 @@ function setCols(el, k) {
   el.style.setProperty('--cols', Math.ceil(k / rows));
 }
 
-function emoTag(c) {
-  const em = c && emos.get(c);
-  return em && em.until > Date.now() ? ` <span class="emo">${esc(em.e)}</span>` : '';
+function emoTag() {
+  return '';
+}
+
+// étiquettes posées sur le siège i, regroupées par type
+function labelTags(i) {
+  const by = {};
+  for (const x of S.labels || []) if (x.t === i) (by[x.l] ||= []).push(S.names[x.by] || 'Invité');
+  return Object.entries(by).map(([l, who]) => `<span class="lbl l-${l}" title="${esc(G.LABELS[l])} : ${esc(who.join(', '))}">${esc(G.LABELS[l])} · ${esc(who.join(', '))}</span>`).join('');
 }
 
 function seatCard(s, i) {
@@ -345,9 +351,11 @@ function seatCard(s, i) {
   if (S.pliers === i && S.phase === 'cut') cls += ' active';
   if (recent && S.last.from === i) cls += ' target';
   if (pickable) cls += sel === i ? ' sel' : ' pick';
-  const body = `<div class="s-top">${avatar(nm, G.isAuto(s))}<span class="s-name">${esc(nm)}</span>${tags.join('')}${emoTag(s.cid)}</div><div class="s-ann">${ann}</div><div class="s-tix" title="Tickets cachés, puis tickets inspectés">${hidden}${rev ? `<span class="vsep"></span>${rev}` : ''}</div>`;
+  const lblBtn = me >= 0 && i !== me ? `<button type="button" class="lbl-btn" data-label="${i}" aria-label="Étiqueter ${esc(nm)}" title="Étiqueter"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2.5h5.5l6.5 6.5-5 5-6.5-6.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="5.2" cy="5.7" r="1.1" fill="currentColor"/></svg><span class="lbl-txt">Étiqueter</span></button>` : '';
+  const labels = labelTags(i);
+  const body = `<div class="s-top">${avatar(nm, G.isAuto(s))}<span class="s-name">${esc(nm)}</span>${tags.join('')}${lblBtn}</div><div class="s-ann">${ann}</div><div class="s-tix" title="Tickets cachés, puis tickets inspectés">${hidden}${rev ? `<span class="vsep"></span>${rev}` : ''}</div>${labels ? `<div class="s-lbl">${labels}</div>` : ''}`;
   return pickable
-    ? `<button type="button" class="${cls}" data-pick="${i}" aria-label="Inspecter un ticket de ${esc(nm)}">${body}</button>`
+    ? `<div class="${cls}" data-pick="${i}" role="button" tabindex="0" aria-label="Inspecter un ticket de ${esc(nm)}">${body}</div>`
     : `<div class="${cls}">${body}</div>`;
 }
 
@@ -388,6 +396,7 @@ function cta() {
 function renderBar() {
   const b = $('cta');
   const c = cta();
+  $('ab').hidden = !c;
   if (!c) { b.hidden = true; return; }
   b.hidden = false;
   b.textContent = c.label;
@@ -413,19 +422,6 @@ function renderJoin() {
 }
 
 // ---------- interactions ----------
-const reacts = $('reacts');
-reacts.innerHTML = G.EMOJIS.map((e) => `<button class="re" type="button" data-emo="${e}" aria-label="Réagir ${e}">${e}</button>`).join('') + '<button class="re more" type="button" data-more aria-label="Réactions">🙂</button>';
-let emoAt = 0;
-reacts.addEventListener('click', (e) => {
-  if (e.target.closest('[data-more]')) { reacts.classList.toggle('open'); return; }
-  const b = e.target.closest('[data-emo]');
-  reacts.classList.remove('open');
-  if (!b || !net) return;
-  if (Date.now() - emoAt < 1100) return;
-  emoAt = Date.now();
-  net.emo(b.dataset.emo);
-});
-
 $('cta').addEventListener('click', () => {
   const b = $('cta');
   if (b.disabled || !b._run || !net) return;
@@ -440,6 +436,15 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-close]')) {
     $('side').classList.remove('open');
     $('rules').hidden = true;
+    $('labelSheet').hidden = true;
+    return;
+  }
+  const lb = e.target.closest('[data-label]');
+  if (lb) { openLabel(Number(lb.dataset.label)); return; }
+  const lo = e.target.closest('[data-l]');
+  if (lo) {
+    net?.act({ a: 'label', target: labelFor, l: lo.dataset.l });
+    $('labelSheet').hidden = true;
     return;
   }
   const pk = e.target.closest('[data-pick]');
@@ -469,6 +474,22 @@ document.addEventListener('click', (e) => {
     location.reload();
   }
 });
+let labelFor = -1;
+function openLabel(i) {
+  if (!S || !S.seats[i]) return;
+  labelFor = i;
+  const mine = (S.labels || []).find((x) => x.by === cid && x.t === i);
+  $('labelT').textContent = `Étiqueter ${G.seatName(S, S.seats[i])}`;
+  $('labelOpts').innerHTML = Object.entries(G.LABELS).map(([k, v]) => `<button type="button" class="btn lbl-opt l-${k}${mine && mine.l === k ? ' on' : ''}" data-l="${k}">${esc(v)}</button>`).join('')
+    + (mine ? '<button type="button" class="btn ghost" data-l="">Retirer mon étiquette</button>' : '');
+  $('labelSheet').hidden = false;
+}
+$('labelSheet').addEventListener('click', (e) => { if (e.target.id === 'labelSheet') $('labelSheet').hidden = true; });
+document.addEventListener('keydown', (e) => {
+  const pk = e.target.closest && e.target.closest('[data-pick]');
+  if (pk && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pk.click(); }
+});
+
 $('openLog').addEventListener('click', () => $('side').classList.add('open'));
 $('openRules').addEventListener('click', () => { $('rules').hidden = false; });
 $('rules').addEventListener('click', (e) => { if (e.target.id === 'rules') $('rules').hidden = true; });

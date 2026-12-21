@@ -12,7 +12,7 @@
 //   - si la page de l'hôte passe en arrière-plan, il passe la main tout de suite ;
 //   - si deux hôtes coexistent (coupure, course), celui qui ne tient pas la balise
 //     la sonde et le groupe le plus petit rejoint l'autre.
-import * as G from './game.js?v=9';
+import * as G from './game.js?v=10';
 
 export const PREFIX = 'f2f-rinc-';
 const ALPH = 'abcdefghijkmnopqrstuvwxyz23456789';

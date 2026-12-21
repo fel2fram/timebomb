@@ -1,5 +1,5 @@
 // Tests de la logique de jeu : parties entièrement jouées par la réponse automatique.
-import * as G from '../js/game.js?v=9';
+import * as G from '../js/game.js?v=10';
 import assert from 'node:assert/strict';
 
 function seeded(seed) {

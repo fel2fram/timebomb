@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=9">
+<link rel="stylesheet" href="css/app.css?v=10">
 </head>
 <body>
 <div class="app">
@@ -47,7 +47,6 @@
 
   <footer class="ab" id="ab">
     <button class="btn primary" id="cta" type="button" hidden></button>
-    <div class="reacts" id="reacts" aria-label="Réactions"></div>
   </footer>
 </div>
 
@@ -61,15 +60,22 @@
       <li><b>Revue.</b> Le relecteur touche la carte d’un collègue : un de ses tickets est inspecté au hasard, et ce collègue devient relecteur. Autant de revues par sprint que d’intervenants, puis les tickets restants sont redistribués (5, 4, 3 puis 2 par personne).</li>
       <li><b>Clôture.</b> Fiabilité gagne dès que tous les correctifs sont validés. Chaos gagne si le P0 est inspecté, ou si le sprint 4 se termine avant.</li>
       <li><b>SLA d’une minute</b> par action : passé ce délai, la réponse automatique joue à votre place. Les postes « auto » sont tenus par des bots ; un arrivant reprend un poste auto, un départ laisse le sien à la réponse automatique.</li>
+      <li><b>Étiquettes.</b> Le bouton « Étiqueter » d’une carte permet de marquer un collègue comme Fiable, À vérifier ou Suspect ; tout le monde voit qui a posé quoi.</li>
       <li><b>Écart</b> signale un intervenant dont les tickets inspectés contredisent son annonce.</li>
     </ol>
+  </div>
+</div>
+<div class="sheet" id="labelSheet" hidden>
+  <div class="sheet-in narrow">
+    <div class="side-h"><h2 id="labelT">Étiqueter</h2><button class="btn sm ghost" data-close type="button">Annuler</button></div>
+    <div class="lbl-opts" id="labelOpts"></div>
   </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 <div class="overlay" id="overlay" hidden><div><h2 id="ovT"></h2><p class="note" id="ovP"></p><button class="btn primary" id="ovB" type="button">Reprendre ici</button></div></div>
 
 <script src="vendor/peerjs.min.js"></script>
-<script src="config.js?v=9"></script>
-<script type="module" src="js/app.js?v=9"></script>
+<script src="config.js?v=10"></script>
+<script type="module" src="js/app.js?v=10"></script>
 </body>
 </html>

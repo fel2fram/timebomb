@@ -29,6 +29,9 @@ export const BOT = { redShot: 0, trust: 0.9, p0Fear: 2.4, susW: 0.5, noise: 0.02
 
 export const EMOJIS = ['👍', '👎', '👀', '🤔', '😬', '😂', '🙏', '🔥'];
 
+// Étiquettes qu'un intervenant pose sur un collègue (une par auteur et par cible).
+export const LABELS = { ok: 'Fiable', check: 'À vérifier', sus: 'Suspect' };
+
 export const CARD = { fix: 'Correctif validé', none: 'Sans impact', p0: 'P0 déclenché' };
 
 const BOTS = [
@@ -92,6 +95,10 @@ export function rolesFor(n) {
 
 export function inGame(S) {
   return !!S && (S.phase === 'declare' || S.phase === 'cut' || S.phase === 'reveal' || S.phase === 'sprint');
+}
+
+function G_inPlay(S) {
+  return inGame(S) || S.phase === 'end';
 }
 
 export function isAuto(s) {
@@ -238,6 +245,7 @@ export function startGame(S, now, rnd = Math.random) {
   S.fixes = 0;
   S.cuts = 0;
   S.hist = [];
+  S.labels = [];
   S.winner = null;
   S.why = null;
   S.last = null;
@@ -431,6 +439,17 @@ export function act(S, cid, m, now, rnd = Math.random) {
         return true;
       }
       return false;
+    case 'label': {
+      const t = Number(m.target);
+      if (!G_inPlay(S) || !Number.isInteger(t) || !S.seats[t] || i === t) return false;
+      if (m.l && !LABELS[m.l]) return false;
+      S.labels = (S.labels || []).filter((x) => !(x.by === cid && x.t === t));
+      if (m.l) {
+        S.labels.push({ by: cid, t, l: m.l });
+        log(S, now, `${S.names[cid] || 'Invité'} a étiqueté ${seatName(S, S.seats[t])} : ${LABELS[m.l]}`, 'label');
+      }
+      return true;
+    }
     case 'name': {
       const n = cleanName(m.name);
       if (!n) return false;
