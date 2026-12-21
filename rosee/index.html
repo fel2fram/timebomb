@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Rosée</title>
+<meta name="description" content="Jeu coopératif : des rosaces de verre reliées par des fils de soie grandissent dans une goutte de rosée.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@500;700&display=swap">
+<style>
+:root{--ink:#2b1f3d;--paper:#fbf6e6;--leaf:#1f4a34;--rose:#c2255c;--pollen:#f2a516}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--leaf);color:var(--ink);font:500 16px/1.45 Figtree,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+[hidden]{display:none!important}
+button{font:700 16px/1.2 Figtree,system-ui,sans-serif;min-height:48px;padding:10px 18px;border:0;border-radius:10px;background:var(--ink);color:var(--paper);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--pollen);outline-offset:2px}
+button.alt{background:#2b1f3d1f;color:var(--ink)}
+#top{position:fixed;inset:calc(env(safe-area-inset-top,0px) + 10px) max(12px,env(safe-area-inset-right,0px)) auto max(12px,env(safe-area-inset-left,0px));display:flex;gap:10px;align-items:center;pointer-events:none}
+#top button{pointer-events:auto;min-height:44px;padding:8px 14px;font-size:15px;background:var(--paper);color:var(--ink)}
+#bar{flex:1;max-width:420px;margin:0 auto;background:var(--paper);border-radius:10px;padding:6px 12px 8px}
+#lvl{display:flex;justify-content:space-between;gap:8px;font-weight:700;font-size:14px;white-space:nowrap}
+#lvl span:first-child{overflow:hidden;text-overflow:ellipsis}
+#num{font-variant-numeric:tabular-nums}
+#track{height:8px;border-radius:4px;background:#2b1f3d22;overflow:hidden;margin-top:3px}
+#fill{height:100%;width:0;background:var(--pollen);border-radius:4px;transition:width .2s}
+#msg{position:fixed;left:0;right:0;top:19%;text-align:center;padding:0 16px;font:400 clamp(24px,5.4vw,44px)/1.15 "Young Serif",Georgia,serif;pointer-events:none;text-shadow:0 0 12px var(--paper),0 0 4px var(--paper)}
+#net{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 76px);text-align:center;pointer-events:none}
+#net span{background:var(--ink);color:var(--paper);border-radius:8px;padding:4px 10px;font-size:14px}
+.veil{position:fixed;inset:0;display:grid;place-items:center;overflow:auto;touch-action:pan-y;padding:16px}
+.card{width:min(420px,100%);background:var(--paper);border-radius:16px;padding:24px;display:grid;gap:14px}
+h1{font:400 52px/1 "Young Serif",Georgia,serif;margin:0}
+.card p{margin:0}
+label{display:grid;gap:4px;font-weight:700;font-size:15px}
+input{width:100%;font:500 16px Figtree,system-ui,sans-serif;min-height:48px;padding:10px 12px;border:2px solid #2b1f3d55;border-radius:10px;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}
+.small{font-size:15px}
+#pick{place-items:end center;pointer-events:none;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 24px)}
+#pickbox{pointer-events:auto;width:min(760px,100%);background:var(--paper);border-radius:16px;padding:16px;display:grid;gap:12px}
+#pickbox h2{font:400 24px/1.1 "Young Serif",Georgia,serif;margin:0}
+#cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#cards button{text-align:left;display:grid;gap:4px;align-content:start;padding:14px;font-weight:500;font-size:15px;line-height:1.35}
+#cards b{font-size:18px}#cards i{font-style:normal;color:#ffd277;font-size:14px}
+#pad{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 20px);display:flex;gap:12px;align-items:end}
+#pad button{touch-action:none;border-radius:50%;padding:0}
+#bPing{width:60px;height:60px;background:var(--paper);color:var(--ink);font-size:15px}
+#bDash{width:92px;height:92px;background:var(--rose);color:#fff}
+#bDash.off{background:#8d6a7c}
+@media(max-width:600px){#cards{grid-template-columns:1fr;gap:8px}#cards button{padding:10px 14px}#msg{top:22%}}
+@media(max-height:480px){.card{gap:8px;padding:16px;width:min(620px,100%)}h1{font-size:34px}#cards{grid-template-columns:repeat(3,1fr)}#pickbox{padding:12px}}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="top" hidden><button id="bMenu">Menu</button><div id="bar"><div id="lvl"><span id="ln"></span><span id="num"></span></div><div id="track"><div id="fill"></div></div></div><button id="bInv">Inviter</button></div>
+<div id="net" role="status"></div><div id="msg" role="status"></div>
+<div id="pad" hidden><button id="bPing">Ici !</button><button id="bDash">Élan</button></div>
+<div id="pick" class="veil" hidden><div id="pickbox"><h2 id="ph"></h2><div id="cards"></div></div></div>
+<div id="menu" class="veil"><div class="card">
+ <h1>Rosée</h1>
+ <p>Récolte le pollen, évite les ombres. Reste près de tes alliées : le fil qui vous relie ramasse le pollen et entaille l'ennemi.</p>
+ <label>Ton nom<input id="name" maxlength="14" autocomplete="off"></label>
+ <button id="play">Jouer</button>
+ <p class="small" id="how"></p>
+</div></div>
+<div id="pause" class="veil" hidden><div class="card">
+ <h2 id="pt" style="font:400 28px/1.1 'Young Serif',Georgia,serif;margin:0">Inviter</h2>
+ <p id="ptx"></p>
+ <input id="link" readonly aria-label="Lien de la partie">
+ <button id="copy">Copier le lien</button>
+ <button id="snd" class="alt">Son : oui</button>
+ <button id="quit" class="alt">Quitter la partie</button>
+ <button id="back" class="alt">Revenir au jeu</button>
+</div></div>
+<script src="../config.js"></script>
+<script src="../vendor/peerjs.min.js"></script>
+<script type="module" src="game.js"></script>
+</body></html>

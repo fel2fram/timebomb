@@ -40,3 +40,12 @@ TRANSPORT=ably node test/net.test.mjs   # mêmes scénarios via l'adaptateur Abl
 ```
 
 Test local avec un serveur PeerJS : `?srv=127.0.0.1:9000&fast` (et `?id=x` pour simuler plusieurs joueurs).
+
+## Rosée (`rosee/`)
+
+Jeu coopératif en temps réel, de 1 à 8 : https://fel2fram.github.io/timebomb/rosee/
+
+- Des rosaces de verre dans une goutte de rosée. Le fil entre deux alliées proches récolte le pollen et entaille les ennemis.
+- `sim.js` : règles ; `net.js` : salle (PeerJS, puis Ably si le réseau bloque le P2P) ; `game.js` : commandes et affichage.
+- L'hôte simule. S'il part, une autre personne reprend la goutte en cours avec les greffes de chacun.
+- Tests : `node test/rosee.test.mjs`. En local : `?p2p&srv=127.0.0.1:9000&debug` (et `&id=x` pour simuler plusieurs joueurs).
