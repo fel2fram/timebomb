@@ -1,7 +1,7 @@
 // Tests de la couche réseau avec un faux PeerJS : arrivées, départs, gel de l'hôte,
 // passation, fusion de deux hôtes, doublon d'onglet, grande table.
 import { Net } from '../js/net.js';
-import * as G from '../js/game.js';
+import * as G from '../js/game.js?v=7';
 import { makeNet, FAKE } from './fake-peer.mjs';
 import { makeAblyWorld } from './fake-ably.mjs';
 import { makeAblyPeer } from '../js/ably-peer.js';
