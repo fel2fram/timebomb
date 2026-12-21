@@ -50,6 +50,7 @@ let logAll = false;
 let busyUntil = 0;
 let busyLabel = '';
 let joined = !!myName;
+let joinAt = joined ? Date.now() : 0;
 let lastNeed = '';
 let status = 'connecting';
 const emos = new Map();
@@ -509,6 +510,7 @@ document.addEventListener('submit', (e) => {
     myName = G.cleanName($('joinIn').value) || defaultName;
     store.set(nameKey, myName);
     joined = true;
+    joinAt = Date.now();
     editing = false;
     $('joinIn').blur();
     $('mine').innerHTML = '<div class="skel">Connexion à la salle…</div>';
@@ -562,6 +564,9 @@ new ResizeObserver(() => { document.body.style.paddingBottom = `${$('ab').offset
 // horloge de l'interface : SLA, rôle affiché temporairement
 setInterval(() => {
   updateSla();
+  if (joined && !S && joinAt && Date.now() - joinAt > 15000 && !$('stuck')) {
+    $('mine').innerHTML = '<div class="skel" id="stuck"><b>Connexion impossible pour l’instant.</b><br>La liaison directe entre appareils semble bloquée par ce réseau (Wi-Fi d’entreprise, VPN, navigateur restreint). La page réessaie toute seule ; sinon, passez en 4G/5G ou sur un autre réseau.</div>';
+  }
   if (roleUntil && Date.now() > roleUntil) {
     roleUntil = 0;
     renderMine();
