@@ -27,7 +27,20 @@ let myName = G.cleanName(store.get(nameKey) || '');
 const defaultName = `Invité ${(parseInt(cid.slice(-3), 36) % 90) + 10}`;
 
 // Signalisation : serveur PeerJS public ; ?srv=hote:port pour un serveur local de test.
-let peerOpts = { debug: 0 };
+// Relais TURN publics de PeerJS, aussi en TCP pour les réseaux qui bloquent l'UDP.
+let peerOpts = {
+  debug: 0,
+  config: {
+    iceServers: [
+      { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+      {
+        urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478', 'turn:eu-0.turn.peerjs.com:3478?transport=tcp', 'turn:us-0.turn.peerjs.com:3478?transport=tcp'],
+        username: 'peerjs', credential: 'peerjsp',
+      },
+    ],
+    sdpSemantics: 'unified-plan',
+  },
+};
 const srv = qs.get('srv');
 if (srv) {
   const [host, port] = srv.split(':');
