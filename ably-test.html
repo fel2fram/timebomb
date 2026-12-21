@@ -18,7 +18,7 @@ li{padding:3px 0}.ok{color:#1c7c45}.ko{color:#c0272e}
 <ol id="l"></ol>
 </main>
 <script src="config.js"></script>
-<script src="vendor/ably.min.js"></script>
+<script src="vendor/ably-device.min.js"></script>
 <script>
 {
 const L = document.getElementById('l');
@@ -37,25 +37,25 @@ const step = async (label, p, ms = 15000) => {
 (async () => {
   if (!window.ABLY_KEY) return log('config.js absent ou sans ABLY_KEY', 'ko');
   log('clé trouvée : ' + window.ABLY_KEY.split(':')[0]);
-  if (!window.Ably) return log('bibliothèque Ably non chargée', 'ko');
-  const c = new Ably.Realtime({ key: window.ABLY_KEY, echoMessages: false });
+  if (!window.AblyPubSub) return log('bibliothèque Ably non chargée', 'ko');
+  const me = 'diag-' + Math.random().toString(36).slice(2, 8);
+  const c = AblyPubSub.createClient({ key: window.ABLY_KEY, clientId: me, echoMessages: false });
   c.connection.on((s) => log(`connexion : ${s.current}${s.reason ? ' — ' + (s.reason.code || '') + ' ' + s.reason.message : ''}`, s.current === 'connected' ? 'ok' : s.reason ? 'ko' : ''));
   try {
     await step('connexion au service', new Promise((r, x) => { c.connection.once('connected', r); c.connection.once('failed', (s) => x(s.reason)); }));
     log('transport utilisé : ' + (c.connection.connectionManager?.activeProtocol?.transport?.shortName || '?'));
     const reg = c.channels.get('rinc:reg-diag');
     await step('lecture de la présence', reg.presence.get());
-    const me = 'diag-' + Math.random().toString(36).slice(2, 8);
-    await step('entrée dans la présence (enterClient)', reg.presence.enterClient(me, { at: Date.now() }));
+    await step('entrée dans la présence', reg.presence.enter({ ids: [me], at: {} }));
     const inbox = c.channels.get('rinc:' + me);
     let got;
     const recv = new Promise((r) => { got = r; });
     await step('abonnement au canal', inbox.subscribe((m) => got(m)));
-    const c2 = new Ably.Realtime({ key: window.ABLY_KEY, echoMessages: false });
+    const c2 = AblyPubSub.createClient({ key: window.ABLY_KEY, clientId: me + '-b', echoMessages: false });
     const outc = c2.channels.get('rinc:' + me, { modes: ['PUBLISH'] });
     await step('publication depuis une 2e connexion', outc.publish('m', { hello: 1 }));
     await step('réception du message', recv);
-    await step('sortie de la présence', reg.presence.leaveClient(me));
+    await step('sortie de la présence', reg.presence.leave());
     log('Tout fonctionne : le jeu devrait se connecter.', 'ok');
     c2.close();
   } catch {

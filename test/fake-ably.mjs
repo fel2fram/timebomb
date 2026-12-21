@@ -45,12 +45,17 @@ export function makeAblyWorld({ lat = [3, 15], zombieMs = 1500 } = {}) {
   }
 
   class Realtime {
-    constructor() {
+    constructor(opts = {}) {
+      // comme @ably/pubsub-device : une connexion « device » doit avoir un clientId
+      if (!opts.clientId) throw Object.assign(new Error('clientId requis'), { code: 40012 });
       const conn = new Connection();
+      const me = opts.clientId;
       this.connection = conn;
       this.channels = {
         get: (name) => {
           const ch = C(name);
+          const key = me + '|' + conn.id;
+          const emitPres = (m, action) => { for (const s of ch.presSubs) if (!s.conn.frozen) later(() => s.fn({ ...m, action })); };
           return {
             publish: (_, data) => {
               if (conn.frozen) return Promise.resolve();
@@ -67,32 +72,33 @@ export function makeAblyWorld({ lat = [3, 15], zombieMs = 1500 } = {}) {
             },
             detach: () => Promise.resolve(),
             presence: {
-              get: () => new Promise((r) => later(() => r([...ch.pres.values()].map((m) => ({ ...m }))))),
-              enterClient: (clientId, data) => {
-                if (conn.frozen) return new Promise(() => {});
-                return new Promise((r) => later(() => {
-                  const m = { clientId, connectionId: conn.id, data };
-                  ch.pres.set(clientId + '|' + conn.id, m);
-                  for (const s of ch.presSubs) if (s.conn !== conn) later(() => s.fn({ ...m, action: 'enter' }));
-                  r();
-                }));
-              },
-              leaveClient: (clientId) => new Promise((r) => later(() => {
-                leave(name, clientId + '|' + conn.id);
-                r();
-              })),
-              subscribe: (action, fn) => {
-                ch.presSubs.add({ conn, fn: (m) => { if (m.action === action) fn(m); } });
+              get: () => new Promise((r) => later(() => r([...ch.pres.values()].map((m) => JSON.parse(JSON.stringify(m)))))),
+              enterClient: () => Promise.reject(Object.assign(new Error('enterClient interdit pour un device'), { code: 40160 })),
+              enter: (data) => this._pres(ch, key, me, conn, data, 'enter', emitPres),
+              update: (data) => this._pres(ch, key, me, conn, data, 'update', emitPres),
+              leave: () => new Promise((r) => later(() => { leave(name, key); r(); })),
+              subscribe: (a, b) => {
+                const fn = typeof a === 'function' ? a : (m) => { if (m.action === a) b(m); };
+                ch.presSubs.add({ conn, fn });
               },
             },
           };
         },
       };
     }
+    _pres(ch, key, clientId, conn, data, action, emitPres) {
+      if (conn.frozen) return new Promise(() => {});
+      return new Promise((r) => later(() => {
+        const m = { clientId, connectionId: conn.id, data: JSON.parse(JSON.stringify(data)) };
+        ch.pres.set(key, m);
+        emitPres(m, action);
+        r();
+      }));
+    }
   }
 
   return {
-    Ably: { Realtime },
+    Ably: { createClient: (o) => new Realtime(o) },
     // gel : plus rien ne passe ; le serveur retire sa présence au bout de zombieMs
     freeze(client) {
       const conn = client.connection;

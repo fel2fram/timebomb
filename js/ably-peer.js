@@ -2,7 +2,8 @@
 // Tout passe par HTTPS (WebSocket si possible, sinon requêtes HTTP longues) :
 // fonctionne derrière les VPN qui bloquent WebSocket et WebRTC.
 //
-// - registre des identifiants : présence sur le canal  rinc:reg-<salle>
+// - registre : chaque page est présente (sous son propre clientId) sur rinc:reg-<salle>
+//   et publie dans sa présence la liste des identifiants de pair qu'elle détient
 // - boîte aux lettres de chaque pair : canal            rinc:<id>
 // - une « connexion » = un identifiant partagé par les deux bouts, ouverte par
 //   un échange o (ouverture) / a (accusé), fermée par x.
@@ -37,8 +38,10 @@ class Em {
 const rnd = () => Math.random().toString(36).slice(2, 12);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function makeAblyPeer({ Ably, key, room, clientOpts = {} }) {
-  const client = new Ably.Realtime({ key, echoMessages: false, ...clientOpts });
+export function makeAblyPeer({ Ably, key, room, clientId, clientOpts = {} }) {
+  const opts = { key, clientId, echoMessages: false, ...clientOpts };
+  // @ably/pubsub-device (comptes facturés au MAU) : createClient ; ancien SDK : new Realtime
+  const client = Ably.createClient ? Ably.createClient(opts) : new Ably.Realtime(opts);
   if (typeof window !== 'undefined') {
     client.connection.on((s) => {
       if (s.reason) window.__rincErr = `Ably ${s.current} : ${s.reason.code || ''} ${s.reason.message || ''}`;
@@ -47,6 +50,24 @@ export function makeAblyPeer({ Ably, key, room, clientOpts = {} }) {
   const reg = client.channels.get(`rinc:reg-${room}`);
   const out = new Map(); // canaux des destinataires, en publication seule
   const peers = new Set();
+  const held = new Map(); // identifiant de pair détenu par cette page -> horodatage de réservation
+  let entered = false;
+  let presQ = Promise.resolve();
+
+  const myData = () => ({ ids: [...held.keys()], at: Object.fromEntries(held) });
+  // une seule mise à jour de présence à la fois, dans l'ordre
+  const publishPresence = () => {
+    presQ = presQ.then(() => {
+      const d = myData();
+      const p = entered ? reg.presence.update(d) : reg.presence.enter(d);
+      entered = true;
+      return p;
+    }).catch((e) => {
+      if (typeof window !== 'undefined') window.__rincErr = `Ably présence : ${e && e.code || ''} ${e && e.message || e}`;
+    });
+    return presQ;
+  };
+  const holders = async (id) => (await reg.presence.get()).filter((m) => m.data && Array.isArray(m.data.ids) && m.data.ids.includes(id));
 
   const send = (to, data) => {
     let ch = out.get(to);
@@ -68,12 +89,23 @@ export function makeAblyPeer({ Ably, key, room, clientOpts = {} }) {
         });
       });
 
-  // un pair parti : fermer côté local toutes les connexions vers lui
-  reg.presence.subscribe('leave', (m) => {
-    for (const p of peers) for (const c of [...p.conns.values()]) if (c.peer === m.clientId) c._end(false);
+  // identifiants qui disparaissent (page fermée ou identifiant rendu) : fermer les connexions vers eux
+  const seen = new Map(); // connectionId -> ids
+  const gone = (ids) => {
+    for (const p of peers) for (const c of [...p.conns.values()]) if (ids.includes(c.peer)) c._end();
+  };
+  reg.presence.subscribe((m) => {
+    const ids = (m.data && Array.isArray(m.data.ids)) ? m.data.ids : [];
+    const prev = seen.get(m.connectionId) || [];
+    if (m.action === 'leave' || m.action === 'absent') {
+      seen.delete(m.connectionId);
+      gone(prev);
+    } else {
+      seen.set(m.connectionId, ids);
+      gone(prev.filter((x) => !ids.includes(x)));
+    }
   });
 
-  // Connexion Ably perdue durablement : prévenir comme PeerJS ('disconnected').
   client.connection.on((s) => {
     if (s.current === 'suspended' || s.current === 'failed') for (const p of peers) p._lost();
   });
@@ -95,7 +127,7 @@ export function makeAblyPeer({ Ably, key, room, clientOpts = {} }) {
     close() {
       if (this.dead) return;
       if (this.open || this._opening) send(this.peer, { k: 'x', f: this.owner.id, c: this.cid });
-      this._end(false);
+      this._end();
     }
     _end() {
       if (this.dead) return;
@@ -123,18 +155,18 @@ export function makeAblyPeer({ Ably, key, room, clientOpts = {} }) {
     async _init() {
       try {
         if (!(await connected())) return this._fail('network');
-        const before = await reg.presence.get();
-        if (before.some((m) => m.clientId === this.id)) return this._fail('unavailable-id');
+        if ((await holders(this.id)).length) return this._fail('unavailable-id');
         await this.inbox.subscribe(this._onMsg);
-        const at = Date.now();
-        await reg.presence.enterClient(this.id, { at });
+        held.set(this.id, Date.now());
+        await publishPresence();
         await sleep(400);
-        // deux pages ont pu réclamer le même identifiant au même moment : la plus ancienne garde
-        const same = (await reg.presence.get()).filter((m) => m.clientId === this.id);
+        // deux pages ont pu réserver le même identifiant au même moment : la première garde
+        const same = await holders(this.id);
         if (same.length > 1) {
-          same.sort((a, b) => (a.data?.at || 0) - (b.data?.at || 0) || String(a.connectionId).localeCompare(String(b.connectionId)));
+          same.sort((a, b) => (a.data.at?.[this.id] || 0) - (b.data.at?.[this.id] || 0) || String(a.connectionId).localeCompare(String(b.connectionId)));
           if (same[0].connectionId !== client.connection.id) {
-            await reg.presence.leaveClient(this.id).catch(() => {});
+            held.delete(this.id);
+            publishPresence();
             return this._fail('unavailable-id');
           }
         }
@@ -142,7 +174,7 @@ export function makeAblyPeer({ Ably, key, room, clientOpts = {} }) {
         this.open = true;
         this.emit('open', this.id);
       } catch (e) {
-        window.__rincErr = `Ably : ${e && (e.code || '')} ${e && e.message ? e.message : e}`;
+        if (typeof window !== 'undefined') window.__rincErr = `Ably : ${e && (e.code || '')} ${e && e.message ? e.message : e}`;
         this._fail('server-error');
       }
     }
@@ -168,7 +200,8 @@ export function makeAblyPeer({ Ably, key, room, clientOpts = {} }) {
         if (!ok || this.destroyed) return;
         this.disconnected = false;
         this.open = true;
-        reg.presence.enterClient(this.id, { at: Date.now() }).catch(() => {});
+        held.set(this.id, held.get(this.id) || Date.now());
+        publishPresence();
         this.emit('open', this.id);
       });
     }
@@ -180,9 +213,9 @@ export function makeAblyPeer({ Ably, key, room, clientOpts = {} }) {
       }
       const c = new Conn(this, id, rnd());
       c._opening = true;
-      reg.presence.get().then((ms) => {
+      holders(id).then((hs) => {
         if (c.dead) return;
-        if (!ms.some((m) => m.clientId === id)) {
+        if (!hs.length) {
           c._end();
           this.emit('error', { type: 'peer-unavailable', message: `Could not connect to peer ${id}` });
           return;
@@ -225,7 +258,8 @@ export function makeAblyPeer({ Ably, key, room, clientOpts = {} }) {
       peers.delete(this);
       for (const c of [...this.conns.values()]) c.close();
       try { this.inbox.unsubscribe(this._onMsg); } catch {}
-      reg.presence.leaveClient(this.id).catch(() => {});
+      held.delete(this.id);
+      publishPresence();
       this.emit('close');
     }
   }

@@ -88,8 +88,8 @@ let net = null;
 async function makeNet() {
   const opts = { room, cid, name: myName || defaultName, onState, onEmo, onStatus, debug: qs.has('debug') ? (...a) => console.debug(...a) : null };
   if (window.ABLY_KEY && !qs.has('p2p')) {
-    if (!window.Ably && !(await loadScript('vendor/ably.min.js'))) return null;
-    const Peer = makeAblyPeer({ Ably: window.Ably, key: window.ABLY_KEY, room });
+    if (!window.AblyPubSub && !(await loadScript('vendor/ably-device.min.js'))) return null;
+    const Peer = makeAblyPeer({ Ably: window.AblyPubSub, key: window.ABLY_KEY, room, clientId: cid });
     // battements plus espacés : chaque message compte dans le quota gratuit
     return new Net({ ...opts, Peer, timing: { hb: 4000, chb: 4000, lost: 13000, peerLost: 15000, connTO: 7000, claim: 8000, grace: 16000 } });
   }

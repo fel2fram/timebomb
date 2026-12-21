@@ -19,7 +19,7 @@ function world() {
   }
   const W = makeAblyWorld();
   return {
-    peerFor: (room) => makeAblyPeer({ Ably: W.Ably, key: 'k', room }),
+    peerFor: (room, cid) => makeAblyPeer({ Ably: W.Ably, key: 'k', room, clientId: cid }),
     freeze: (p) => W.freeze(p.Peer.client),
     thaw: (p) => W.thaw(p.Peer.client),
   };
@@ -36,7 +36,7 @@ process.on('exit', (c) => { if (c && process.env.NETDEBUG) console.log(TRACE.sli
 
 function player(F, room, name, opts = {}) {
   const p = { name, cid: opts.cid || 'cid-' + name, view: null, emos: [], lazy: !!opts.lazy, F };
-  p.Peer = F.peerFor(room);
+  p.Peer = F.peerFor(room, p.cid);
   p.net = new Net({
     room, cid: p.cid, name, Peer: p.Peer, timing: T,
     debug: process.env.NETDEBUG ? (...a) => TRACE.push(`${Date.now() % 100000} ${a.join(' ')}`) : null,
