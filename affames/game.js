@@ -1,6 +1,6 @@
 // Affichage, commandes, réseau (pair-à-pair PeerJS). L'hôte simule tout.
 {
-  const { N, FLOOR, DOOR, NEST, CLASSES, MON, makeMap, Game, walk, clamp, rng } = Sim, $ = id => document.getElementById(id);
+  const { N, FLOOR, DOOR, NEST, GATE, CLASSES, makeSpecies, count, makeMap, Game, walk, clamp, rng } = Sim, $ = id => document.getElementById(id);
   const cv = $('c'), g = cv.getContext('2d'), touch = matchMedia('(pointer:coarse)').matches;
   let mode = 'menu', G = null, me = 0, cls = [0, 3], view = null, prev = null, cur = null, acc = 0, joinCode = null;
   try { const s = JSON.parse(localStorage.affames || '{}'); if (CLASSES[s.c]) cls[0] = s.c; } catch { }
@@ -36,19 +36,27 @@
   function audio() { if (!ac) try { ac = new (window.AudioContext || webkitAudioContext)(); } catch { } if (ac?.state === 'suspended') ac.resume(); }
   const tone = (f, f2, d, type, v, at = 0) => { if (!ac || !sound) return; const o = ac.createOscillator(), a = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + d); a.gain.setValueAtTime(v, t); a.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(a).connect(ac.destination); o.start(t); o.stop(t + d); };
   $('snd').onclick = () => { sound = !sound; $('snd').textContent = 'Son : ' + (sound ? 'oui' : 'non'); audio(); };
-  const SND = { shot: () => tone(520, 240, .07, 'triangle', .06), slash: () => tone(300, 90, .1, 'sawtooth', .07), die: () => tone(180, 50, .16, 'square', .06), ouch: () => tone(130, 70, .14, 'sawtooth', .1), chip: () => tone(900, 400, .04, 'square', .02), boom: () => tone(120, 32, .5, 'sawtooth', .2), bomb: () => { tone(90, 25, .8, 'sawtooth', .28); tone(700, 60, .5, 'triangle', .12); }, get: () => { tone(620, 620, .08, 'triangle', .12); tone(930, 930, .14, 'triangle', .12, .07); }, door: () => tone(200, 80, .35, 'square', .09), lvl: () => [523, 659, 784].forEach((f, i) => tone(f, f, .2, 'triangle', .13, i * .08)), dead: () => tone(300, 40, .9, 'sawtooth', .18), hex: () => tone(330, 160, .15, 'sine', .06), floor: () => [262, 330, 392, 523].forEach((f, i) => tone(f, f, .25, 'triangle', .1, i * .1)) };
+  const SND = { shot: () => tone(520, 240, .07, 'triangle', .06), slash: () => tone(300, 90, .1, 'sawtooth', .07), die: () => tone(180, 50, .16, 'square', .06), ouch: () => tone(130, 70, .14, 'sawtooth', .1), chip: () => tone(900, 400, .04, 'square', .02), boom: () => tone(120, 32, .5, 'sawtooth', .2), bomb: () => { tone(90, 25, .8, 'sawtooth', .28); tone(700, 60, .5, 'triangle', .12); }, get: () => { tone(620, 620, .08, 'triangle', .12); tone(930, 930, .14, 'triangle', .12, .07); }, door: () => tone(200, 80, .35, 'square', .09), lvl: () => [523, 659, 784].forEach((f, i) => tone(f, f, .2, 'triangle', .13, i * .08)), dead: () => tone(300, 40, .9, 'sawtooth', .18), hex: () => tone(330, 160, .15, 'sine', .06), btn: () => tone(440, 880, .12, 'square', .08), timer: () => [660, 660, 660].forEach((f, i) => tone(f, f, .06, 'square', .08, i * .13)), myst: () => [400, 500, 450, 700].forEach((f, i) => tone(f, f * 1.2, .1, 'triangle', .14, i * .08)), vol: () => tone(900, 200, .25, 'triangle', .14), first: () => [523, 784].forEach((f, i) => tone(f, f, .2, 'triangle', .14, i * .1)), floor: () => [262, 330, 392, 523].forEach((f, i) => tone(f, f, .25, 'triangle', .1, i * .1)) };
 
   // ---------- effets ----------
   let parts = [], shake = 0, rings = [], arcs = [], msgT = 0;
   const say = (t, s = 2.4) => { $('msg').textContent = t; msgT = s; };
   const spray = (x, y, n, c, v = 3) => { for (let i = 0; i < n && parts.length < 260; i++) { const a = Math.random() * 6.3, s = Math.random() * v; parts.push({ x, y, z: .4, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: 1 + Math.random() * 2.5, l: .5 + Math.random() * .3, c }); } };
+  let sp = [];
+  const name = i => view?.h[i] ? CLASSES[view.h[i][7]].name : '', near = (x, y) => { let b = 0, d = 99; view?.h.forEach((h, i) => { const e = Math.hypot(h[0] - x, h[1] - y); if (e < d) { d = e; b = i; } }); return b; };
   function fx([t, x, y, v]) {
     const now = performance.now(); if (now - (lastS[t] || 0) > 45) { lastS[t] = now; SND[t]?.(); }
-    if (t === 'die') spray(x, y, v === 3 ? 60 : 8, ['#e9e0c8', '#9fe6d3', '#5c2347', '#8a7a4a'][v]);
+    if (t === 'die') spray(x, y, v === 4 ? 60 : 8, sp[v] ? `hsl(${sp[v].hue} 58% 54%)` : '#ccc');
     if (t === 'chip') spray(x, y, 3, '#b8a58c', 2); if (t === 'ouch') { spray(x, y, 5, '#c8372d'); if (view && Math.hypot(x - view.h[me]?.[0], y - view.h[me]?.[1]) < .6) shake = Math.max(shake, .15); }
     if (t === 'boom') { spray(x, y, 26, '#ff9a4a', 5); shake = .25; } if (t === 'bomb') { rings.push({ x, y, l: .5 }); spray(x, y, 40, '#7fe0d0', 9); shake = .45; }
     if (t === 'get') spray(x, y, 7, ['#e08a48', '#ffe08a', '#ffd34d', '#3aa7d8', '#ffe08a'][v]); if (t === 'slash') arcs.push({ x, y, a: v, l: .14 });
-    if (t === 'lvl') { spray(x, y, 20, '#ffe08a', 4); say('Niveau ' + v + ' !', 1.4); } if (t === 'get' && v === 2) say('Une clé !', 1.4); if (t === 'dead') say('Un héros est tombé. Atteins la sortie pour le ranimer.', 3);
+    if (t === 'lvl') { spray(x, y, 20, '#ffe08a', 4); if (view && Math.hypot(x - view.h[me]?.[0], y - view.h[me]?.[1]) < 1) say('Niveau ' + v + ' !', 1.4); }
+    if (t === 'dead' && view?.h.length > 1) say('Un héros est tombé, ses clés sont à terre. Atteins la sortie pour le ranimer.', 3);
+    if (t === 'btn') { spray(x, y, 12, Art.BC[1]); say(v ? `Encore ${v} bouton${v > 1 ? 's' : ''} orange` : 'La sortie est ouverte !', 2.2); }
+    if (t === 'timer') { spray(x, y, 12, Art.BC[2]); say(`Salle au trésor ouverte ${v} secondes, cours !`, 2.4); }
+    if (t === 'vol') { spray(x, y, 10, '#ffe08a', 4); say(`${name(near(x, y))} s'est fait voler ${v} or. Rattrape le voleur !`, 2); }
+    if (t === 'first') say(`${name(Math.floor(v / 1000))} arrive en premier : +${v % 1000} or`, 2.2);
+    if (t === 'myst') { spray(x, y, 30, Art.BC[3], 5); shake = .2; const w = name(v / 10 | 0); say(['Pluie d’or, servez-vous !', 'Embuscade !', `${w} devient géant !`, 'Un festin !', 'Qui a éteint la lumière ?', 'Échange de places !'][v % 10], 2.6); }
   }
 
   // ---------- réseau ----------
@@ -60,11 +68,11 @@
   function wait(text, link) { panel('wait'); $('wtext').textContent = text; $('link').hidden = $('share').hidden = $('alone').hidden = !link; if (link) $('link').value = link; }
   function host() {
     closeNet(); const c = Array.from(crypto.getRandomValues(new Uint8Array(6)), v => 'abcdefghjkmnpqrstuvwxyz23456789'[v % 31]).join(''), p = peer = new Peer(ID(c), PO); wait('Ouverture de la partie…');
-    p.on('open', () => { if (p === peer && mode === 'menu') wait("Envoie ce lien à ton partenaire. La partie démarre dès qu'il la rejoint. Garde cette page ouverte.", location.href.split('#')[0] + '#' + c); });
+    p.on('open', () => { if (p === peer && mode === 'menu') wait("Envoie ce lien à ton rival. La partie démarre dès qu'il la rejoint. Garde cette page ouverte.", location.href.split('#')[0] + '#' + c); });
     p.on('connection', k => k.on('data', d => {
       if (p !== peer || !d) return;
       if (k !== conn) { if (conn?.open && performance.now() - lastRx < 4000) { k.send({ full: 1 }); setTimeout(() => k.close(), 500); return; }
-        conn = k; const c2 = CLASSES[d.c] ? d.c : 3; if (mode !== 'host') start('host', [cls[0], c2]); else if (!G.heroes[1]) G.join(c2); else if (G.heroes[1].st === 2) { const h = G.heroes[1]; h.st = h.was || 0; h.inv = 2; if (!h.st) G.place(h, 1); } say('Ton partenaire est là', 1.6); }
+        conn = k; const c2 = CLASSES[d.c] ? d.c : 3; if (mode !== 'host') start('host', [cls[0], c2]); else if (!G.heroes[1]) G.join(c2); else if (G.heroes[1].st === 2) { const h = G.heroes[1]; h.st = h.was || 0; h.inv = 2; if (!h.st) G.place(h, 1); } say('Ton rival est là', 1.6); }
       lastRx = performance.now(); if (d.i && G.heroes[1]) { const n = v => clamp(+v || 0, -1, 1); G.heroes[1].inp = { x: n(d.i.x), y: n(d.i.y), a: d.i.a ? 1 : 0, p: d.i.p | 0 }; } if (d.again && G.over) again();
     }));
     p.on('disconnected', () => setTimeout(() => { if (p === peer && !p.destroyed) p.reconnect(); }, 1500));
@@ -84,7 +92,7 @@
     p.on('error', e => { clearTimeout(to); re(e.type === 'peer-unavailable' ? "Cette partie n'existe plus. Demande un nouveau lien, ou crée la tienne." : FAIL); });
   }
   const canShare = touch && navigator.share, shareText = canShare ? 'Envoyer le lien' : 'Copier le lien'; $('share').textContent = shareText;
-  $('share').onclick = async () => { const url = $('link').value; try { if (canShare) return void await navigator.share({ title: 'Affamés', text: 'Viens explorer le donjon avec moi', url }); await navigator.clipboard.writeText(url); $('share').textContent = 'Lien copié'; setTimeout(() => $('share').textContent = shareText, 1800); } catch { $('link').select(); } };
+  $('share').onclick = async () => { const url = $('link').value; try { if (canShare) return void await navigator.share({ title: 'Affamés', text: 'Viens me défier dans le donjon', url }); await navigator.clipboard.writeText(url); $('share').textContent = 'Lien copié'; setTimeout(() => $('share').textContent = shareText, 1800); } catch { $('link').select(); } };
 
   // ---------- déroulé ----------
   function start(m, c) {
@@ -98,7 +106,7 @@
   $('quit').onclick = $('cancel').onclick = $('back').onclick = toHome; $('again').onclick = again;
   $('solo').onclick = () => { audio(); start('solo', [cls[0]]); }; $('duo').onclick = () => { audio(); start('duo', [cls[0], (cls[0] + 3) % 4]); };
   $('online').onclick = () => { audio(); host(); }; $('alone').onclick = () => start('host', [cls[0]]); $('join').onclick = () => { audio(); tries = 0; join(joinCode); };
-  function enter() { const h = location.hash.slice(1); joinCode = /^[a-z0-9]{6}$/.test(h) ? h : null; $('gojoin').hidden = !joinCode; $('gonew').hidden = !!joinCode; $('lead').textContent = joinCode ? 'Un ami t’attend dans le donjon. Choisis ton héros et rejoins-le.' : 'La faim te ronge à chaque seconde. Casse les nids, ramasse clés et vivres, et descends le plus bas possible.'; panel('home'); }
+  function enter() { const h = location.hash.slice(1); joinCode = /^[a-z0-9]{6}$/.test(h) ? h : null; $('gojoin').hidden = !joinCode; $('gonew').hidden = !!joinCode; $('lead').textContent = joinCode ? 'Un rival t’attend dans le donjon. Choisis ton héros et rejoins-le.' : 'La faim te ronge à chaque seconde. Clés, vivres et or sont à qui les ramasse le premier. Le plus riche gagne, à condition de survivre.'; panel('home'); }
   addEventListener('hashchange', () => { if (mode === 'menu') enter(); });
 
   // ---------- boucle ----------
@@ -119,22 +127,29 @@
           view = { ...view, h: view.h.map((h, k) => { if (k !== 1) return h; const r = h.slice(); r[0] = pred.x; r[1] = pred.y; r[2] = i.a ? s[2] : pred.a; r[11] = i.x || i.y ? 1 : 0; return r; }) }; } }
     } else if (G) {
       const gone = mode === 'host' && G.heroes[1] && (!conn?.open || now - lastRx > 3000), h1 = G.heroes[1];
-      if (mode === 'host') { if (gone && h1.st !== 2) { h1.was = h1.st; h1.st = 2; } else if (!gone && h1?.st === 2 && conn?.open) { h1.st = h1.was || 0; if (!h1.st) G.place(h1, 1); } net(gone ? 'Ton partenaire est déconnecté. Il peut revenir avec le même lien.' : ''); }
+      if (mode === 'host') { if (gone && h1.st !== 2) G.leave(h1); else if (!gone && h1?.st === 2 && conn?.open) { h1.st = h1.was || 0; if (!h1.st) G.place(h1, 1); } net(gone ? 'Ton rival est déconnecté. Il peut revenir avec le même lien.' : ''); }
       acc += dt;
       while (acc >= 1 / 30) { acc -= 1 / 30; G.heroes[0].inp = mode === 'duo' ? kb(0) : mine(); if (mode === 'duo') G.heroes[1].inp = kb(1); G.ev = []; G.step(); const e = G.ev; prev = cur; cur = G.snapshot(e); e.forEach(fx); if (mode === 'host') evq.push(...e); }
       view = mix(prev, cur, acc * 30); syncMap();
-      if (mode === 'host' && conn?.open && now - sendAt > 48) { sendAt = now; const o = G.heroes[1]; let m = cur.m, p = cur.p; if (o) { const near = q => Math.abs(q[2] - o.x) < 17 && Math.abs(q[3] - o.y) < 17; m = m.filter(q => near(q) || q[1] === 3); p = p.filter(near); } conn.send({ ...cur, m, p, e: evq.slice(-40) }); evq = []; }
+      if (mode === 'host' && conn?.open && now - sendAt > 48) { sendAt = now; const o = G.heroes[1]; let m = cur.m, p = cur.p; if (o) { const near = q => Math.abs(q[2] - o.x) < 17 && Math.abs(q[3] - o.y) < 17; m = m.filter(q => near(q) || q[1] === 4).slice(0, 90); p = p.filter(near).slice(0, 110); } conn.send({ ...cur, m, p, e: evq.slice(-40) }); evq = []; }
     }
-    if (view && !!view.w !== over) { over = !!view.w; if (over) { let best = 0; try { const s = JSON.parse(localStorage.affames || '{}'); best = s.b || 0; if (view.o > best) { s.b = view.o; localStorage.affames = JSON.stringify(s); } } catch { } $('etext').textContent = `Vous êtes tombés à l'étage ${view.f}, avec ${view.o} pièces d'or et ${view.ks} monstres vaincus. ${view.o > best ? 'Nouveau record !' : 'Record : ' + best + ' pièces.'}`; if (view.h.length < 2) $('etext').textContent = $('etext').textContent.replace('Vous êtes tombés', 'Tu es tombé'); panel('end'); } else if (mode !== 'menu') panel(null); }
+    if (view && !!view.w !== over) { over = !!view.w; if (over) { endText(); panel('end'); } else if (mode !== 'menu') panel(null); }
     return Math.min(dt, .1);
   }
 
+  function endText() {
+    let best = 0; const mineG = view.h[me][13]; try { const o = JSON.parse(localStorage.affames || '{}'); best = o.b || 0; if (mode !== 'duo' && mineG > best) { o.b = mineG; localStorage.affames = JSON.stringify(o); } } catch { }
+    if (view.h.length < 2) { $('ehead').textContent = `Tombé à l'étage ${view.f}`; $('etext').textContent = `${view.h[0][13]} or, ${view.h[0][14]} monstres. ${mineG > best ? 'Nouveau record !' : 'Record : ' + best + ' or.'}`; return; }
+    const [a, b] = view.h, w = a[13] === b[13] ? (a[14] === b[14] ? -1 : a[14] > b[14] ? 0 : 1) : a[13] > b[13] ? 0 : 1;
+    $('ehead').textContent = w < 0 ? 'Égalité parfaite' : mode === 'duo' ? name(w) + ' gagne !' : w === me ? 'Tu gagnes !' : 'Tu perds !';
+    $('etext').textContent = `Étage ${view.f}. ` + view.h.map((h, i) => `${name(i)} : ${h[13]} or, ${h[14]} monstres`).join('. ') + '.';
+  }
   // ---------- carte ----------
   const THEMES = [{ f: '#4c5a5e', f2: '#55656a', top: '#1d2629', w: '#6f8288', w2: '#4d5d62', n: '#0a1417' }, { f: '#5b5a3c', f2: '#656443', top: '#20241a', w: '#7f8453', w2: '#5a5f3b', n: '#0c1009' }, { f: '#66473a', f2: '#735142', top: '#291815', w: '#96604a', w2: '#6a4133', n: '#140907' }];
   let map = null, mapKey = '', floorCv = null, torches = [], seen = null, TS = 40, known = null;
   function syncMap() {
-    const k = view.sd + ':' + view.f; if (k !== mapKey) { mapKey = k; map = makeMap(view.sd, view.f); seen = new Uint8Array(N * N); paint(); camI = false; known = null; say(map.boss ? `Étage ${view.f} : l'ogre garde la sortie` : view.f === 1 ? "Trouvez la sortie avant d'avoir trop faim".replace('Trouvez', view.h.length > 1 ? 'Trouvez' : 'Trouve') : `Étage ${view.f}`, 2.8); }
-    const s = view.dr + view.n.map(v => v > 0 ? 1 : 0).join(''); if (s !== known) { known = s; map.doors.forEach((d, i) => map.g[d.y * N + d.x] = view.dr[i] === '1' ? DOOR : FLOOR); map.nests.forEach((n, i) => map.g[n.y * N + n.x] = view.n[i] > 0 ? NEST : FLOOR); }
+    const k = view.sd + ':' + view.f; if (k !== mapKey) { mapKey = k; map = makeMap(view.sd, view.f); sp = makeSpecies(view.sd, view.f); breed(); seen = new Uint8Array(N * N); paint(); camI = false; known = null; const nm = sp.slice(0, count(view.f)).map(q => q.name); say(map.boss ? `Étage ${view.f} : ${sp[4].name} garde la sortie` : `Étage ${view.f}`, 3.6); $('sub').textContent = (map.gates.some(q => q.k === 1) ? 'Appuyez sur tous les boutons orange. ' : '') + 'Au menu : ' + nm.join(', '); subT = 5; }
+    const s = view.dr + view.n.map(v => v > 0 ? 1 : 0).join(''); if (s !== known) { known = s; map.doors.forEach((d, i) => map.g[d.y * N + d.x] = view.dr[i] === '1' ? d.k ? GATE : DOOR : FLOOR); map.nests.forEach((n, i) => map.g[n.y * N + n.x] = view.n[i] > 0 ? NEST : FLOOR); }
   }
   function paint() {
     const T = THEMES[(view.f - 1) % 3], R = rng(view.f * 99 + view.sd), c = floorCv = document.createElement('canvas'); c.width = c.height = N * TS; const b = c.getContext('2d'), fl = (x, y) => map.g[y * N + x] > 0; torches = []; b.scale(TS, TS); b.fillStyle = T.n; b.fillRect(0, 0, N, N);
@@ -149,11 +164,12 @@
     }
     { const o = map.start; b.fillStyle = '#0002'; b.beginPath(); b.arc(o.x, o.y, 1.1, 0, 7); b.fill(); }
   }
-  // sprites des monstres, dessinés une fois
-  const SP = 96, sprites = MON.map((_, t) => [0, 1].map(f => [0, 1].map(hurt => { const c = document.createElement('canvas'); c.width = SP * (t === 3 ? 3 : 1.4); c.height = SP * (t === 3 ? 2.6 : 1.4); const x = c.getContext('2d'); x.translate(c.width / 2, c.height * .93); x.scale(SP, SP); Art.mons[t](x, f); if (hurt) { x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = t === 3 ? '#ffffff55' : '#ffffffcc'; x.fillRect(0, 0, c.width, c.height); } return c; })));
+  // sprites des créatures de l'étage : 4 poses, version normale et version « touchée »
+  const SP = 80; let sprites = [];
+  function breed() { sprites = sp.map(q => [0, .25, .5, .75].map(f => [0, 1].map(hurt => { const c = document.createElement('canvas'), z = q.size * SP; c.width = z * 1.7; c.height = z * 1.6; const x = c.getContext('2d'); x.translate(c.width / 2, c.height * .92); x.scale(SP, SP); Art.mob(x, q, f); if (hurt) { x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = q.boss ? '#ffffff55' : '#ffffffcc'; x.fillRect(0, 0, c.width, c.height); } return c; }))); }
 
   // ---------- dessin ----------
-  let W, H, D, S = 48, cam = { x: 0, y: 0 }, camI = false, dark = document.createElement('canvas'), dk = dark.getContext('2d'), wph = [0, 0], sw = [0, 0], lowT = 0;
+  let W, H, D, S = 48, cam = { x: 0, y: 0 }, camI = false, dark = document.createElement('canvas'), dk = dark.getContext('2d'), wph = [0, 0], sw = [0, 0], lowT = 0, subT = 0, dkA = 0;
   function size() { D = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * D; cv.height = H * D; S = clamp(Math.sqrt(W * H) / 14, 34, 62); dark.width = Math.ceil(W / 4); dark.height = Math.ceil(H / 4); home0(); }
   addEventListener('resize', size);
   const TITLE = { t: 0 };
@@ -166,11 +182,16 @@
     for (const h of act) { const R = 8; for (let y = Math.max(0, h[1] - R | 0); y < h[1] + R && y < N; y++) for (let x = Math.max(0, h[0] - R | 0); x < h[0] + R && x < N; x++) if (Math.hypot(x - h[0], y - h[1]) < R) seen[y * N + x] = 1; }
     // sortie
     const e = map.exit; if (on(e.x, e.y, 3)) at(e.x, e.y, () => { const c = v.b ? '#8a2b22' : '#7fe0d0'; Art.circ(g, 0, 0, 1.15, '#0008'); for (let i = 0; i < 4; i++) { g.strokeStyle = c; g.globalAlpha = .9 - i * .18; g.lineWidth = .1; g.beginPath(); g.arc(0, 0, 1.05 - i * .26, time * (1.5 + i) + i, time * (1.5 + i) + i + 4.4); g.stroke(); } g.globalAlpha = 1; });
-    const Q = []; map.items.forEach((i, n) => { if (v.it[n] === '1' && on(i.x, i.y)) Q.push([i.y, () => at(i.x, i.y, () => { g.fillStyle = '#0006'; g.beginPath(); g.ellipse(0, .13, .3, .1, 0, 0, 7); g.fill(); if (i.t !== 4) g.translate(0, Math.sin(time * 3 + i.x) * .05 - .04); g.scale(1.15, 1.15); Art.items[i.t](g); })]); });
-    map.doors.forEach((d, n) => { if (v.dr[n] === '1' && on(d.x, d.y)) Q.push([d.y + .8, () => at(d.x + .5, d.y + .5, () => Art.door(g))]); }); map.nests.forEach((o, n) => { if (v.n[n] > 0 && on(o.x, o.y)) Q.push([o.y + .9, () => at(o.x + .5, o.y + .5, () => Art.nest(g, o.t, v.n[n], time))]); });
-    for (const o of v.m) if (on(o[2], o[3], 3)) Q.push([o[3], () => at(o[2], o[3], () => { const t = o[1], b = t === 3; g.fillStyle = '#0006'; g.beginPath(); g.ellipse(0, 0, MON[t].r, MON[t].r * .4, 0, 0, 7); g.fill(); if (Math.cos(o[4]) < 0) g.scale(-1, 1); const p = time * (b ? 5 : 8) + o[0]; g.translate(0, t === 1 ? Math.sin(p * .5) * .08 - .06 : -Math.abs(Math.sin(p)) * .05); const c = sprites[t][Math.sin(p) > 0 ? 1 : 0][o[5]]; const w = c.width / SP, h = c.height / SP; g.drawImage(c, -w / 2, -h * .93, w, h); })]);
+    map.buttons.forEach((b, n) => { if (on(b.x, b.y)) at(b.x, b.y, () => Art.button(g, b.k, v.bt[n] === '1', time + n * .3)); });
+    const loot = (t, x, y) => () => at(x, y, () => { if (t === 0 || t === 2) { const c = t ? '#ffd34d' : '#ff9d55'; Art.circ(g, 0, -.05, .55 + Math.sin(time * 4) * .05, c + '30'); g.strokeStyle = c + 'aa'; g.lineWidth = .04; g.beginPath(); g.arc(0, -.05, .55 + Math.sin(time * 4) * .05, 0, 7); g.stroke(); } g.fillStyle = '#0006'; g.beginPath(); g.ellipse(0, .13, .3, .1, 0, 0, 7); g.fill(); if (t !== 4) g.translate(0, Math.sin(time * 3 + x) * .05 - .04); g.scale(1.15, 1.15); Art.items[t](g); });
+    const Q = []; v.l.forEach(l => { if (on(l[2], l[3])) Q.push([l[3], loot(l[1], l[2], l[3])]); }); map.items.forEach((i, n) => { if (v.it[n] === '1' && on(i.x, i.y)) Q.push([i.y, loot(i.t, i.x, i.y)]); });
+    map.doors.forEach((d, n) => { if (v.dr[n] === '1' && on(d.x, d.y)) Q.push([d.y + .8, () => at(d.x + .5, d.y + .5, () => d.k ? Art.gate(g, d.k) : Art.door(g))]); }); map.nests.forEach((o, n) => { if (v.n[n] > 0 && on(o.x, o.y)) Q.push([o.y + .9, () => at(o.x + .5, o.y + .5, () => Art.nest(g, sp[o.t].hue, v.n[n], time))]); });
+    for (const o of v.m) if (on(o[2], o[3], 3)) Q.push([o[3], () => at(o[2], o[3], () => {
+      const q = sp[o[1]], z = o[7] ? .62 : 1, p = time * (q.boss ? 5 : 7) * q.speed / 3 + o[0]; g.scale(z, z); g.fillStyle = '#0006'; g.beginPath(); g.ellipse(0, 0, .32 * q.size, .13 * q.size, 0, 0, 7); g.fill();
+      if (Math.cos(o[4]) < 0) g.scale(-1, 1); if (q.move === 'bond') g.translate(0, -Math.abs(Math.sin(p * .8)) * .28); if (o[5] === 2) { g.translate(Math.sin(time * 70) * .05, 0); Art.circ(g, 0, -.3 * q.size, .5 * q.size, '#ff3c1c55'); }
+      const c = sprites[o[1]][(Math.floor(p / 1.57) % 4 + 4) % 4][o[5] === 1 ? 1 : 0], w = c.width / SP, h = c.height / SP; g.drawImage(c, -w / 2, -h * .92, w, h); })]);
     v.h.forEach((h, i) => { if (h[8] === 2) return; wph[i] += dt * (h[11] ? 13 : 0); if (!h[11]) wph[i] = 0; sw[i] = h[9] ? Math.min(1, sw[i] + dt * 8) : 0;
-      Q.push([h[1], () => at(h[0], h[1], () => { if (h[8] === 1) { Art.circ(g, 0, .05, .3, '#0006'); g.fillStyle = '#8f9a9e'; g.beginPath(); g.roundRect(-.24, -.6, .48, .66, [.24, .24, .04, .04]); g.fill(); g.fillStyle = Art.TEAM[i]; g.fillRect(-.04, -.45, .08, .34); g.fillRect(-.14, -.36, .28, .08); return; } if (h[10] && Math.sin(time * 60) > 0) g.globalAlpha = .45; g.scale(1.12, 1.12); Art.hero(g, h[7], i, h[2], wph[i], sw[i]); })]); });
+      Q.push([h[1], () => at(h[0], h[1], () => { if (h[8] === 1) { Art.circ(g, 0, .05, .3, '#0006'); g.fillStyle = '#8f9a9e'; g.beginPath(); g.roundRect(-.24, -.6, .48, .66, [.24, .24, .04, .04]); g.fill(); g.fillStyle = Art.TEAM[i]; g.fillRect(-.04, -.45, .08, .34); g.fillRect(-.14, -.36, .28, .08); return; } if (h[10] && Math.sin(time * 60) > 0) g.globalAlpha = .45; const z = h[15] ? 1.8 : 1.12; g.scale(z, z); Art.hero(g, h[7], i, h[2], wph[i], sw[i]); })]); });
     Q.sort((a, b) => a[0] - b[0]).forEach(q => q[1]());
     for (const a of arcs) at(a.x, a.y - .35, () => { g.rotate(a.a); g.strokeStyle = '#fff'; g.globalAlpha = a.l / .14; g.lineWidth = .12; g.beginPath(); g.arc(-.5, 0, 1, -.9, .9); g.stroke(); }); arcs = arcs.filter(a => (a.l -= dt) > 0);
     for (const o of v.p) if (on(o[2], o[3])) at(o[2], o[3] - .35, () => { g.rotate(o[1] === 0 ? time * 18 : o[4]); g.scale(1.2, 1.2); Art.shot(g, o[1]); });
@@ -179,31 +200,35 @@
     // obscurité trouée par les lumières
     const q = s / 4; dk.setTransform(1, 0, 0, 1, 0, 0); dk.globalCompositeOperation = 'source-over'; dk.clearRect(0, 0, dark.width, dark.height); dk.fillStyle = '#070504e0'; dk.fillRect(0, 0, dark.width, dark.height); dk.globalCompositeOperation = 'destination-out';
     const light = (x, y, r, a) => { const X = x * q + ox / 4, Y = y * q + oy / 4; r *= q; if (X < -r || Y < -r || X > dark.width + r || Y > dark.height + r) return; const G2 = dk.createRadialGradient(X, Y, 0, X, Y, r); G2.addColorStop(0, `rgba(0,0,0,${a})`); G2.addColorStop(.45, `rgba(0,0,0,${a * .75})`); G2.addColorStop(1, 'rgba(0,0,0,0)'); dk.fillStyle = G2; dk.fillRect(X - r, Y - r, r * 2, r * 2); };
-    act.forEach(h => light(h[0], h[1] - .3, h[8] ? 3 : 8.5, 1)); torches.forEach(t => light(t.x, t.y + .7, 4.2 + Math.sin(time * 9 + t.s) * .15, .85)); light(e.x, e.y, 4, .8); v.p.forEach(o => light(o[2], o[3], o[1] === 2 || o[1] === 4 ? 2.2 : .8, .6)); map.nests.forEach((o, n) => v.n[n] > 0 && light(o.x + .5, o.y + .5, 1.8, .5));
+    dkA += ((v.dk ? 1 : 0) - dkA) * Math.min(1, dt * 4);
+    map.items.forEach((i, n) => { if (v.it[n] === '1' && (i.t === 0 || i.t === 2)) light(i.x, i.y, 1.7, .75); }); v.l.forEach(l => light(l[2], l[3], 1.5, .7)); map.buttons.forEach((b, n) => v.bt[n] === '0' && light(b.x, b.y, 1.9, .75));
+    act.forEach(h => light(h[0], h[1] - .3, h[8] ? 3 : 8.5 - 5.6 * dkA, 1)); torches.forEach(t => light(t.x, t.y + .7, 4.2 + Math.sin(time * 9 + t.s) * .15, .85 * (1 - dkA))); light(e.x, e.y, 4, .8); v.p.forEach(o => light(o[2], o[3], o[1] === 2 || o[1] === 4 ? 2.2 : .8, .6)); map.nests.forEach((o, n) => v.n[n] > 0 && light(o.x + .5, o.y + .5, 1.8, .5));
     for (const r of rings) light(r.x, r.y, 11, r.l * 2);
     g.setTransform(D, 0, 0, D, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(dark, 0, 0, dark.width * 4, dark.height * 4); base();
     for (const r of rings) { const a = 1 - r.l / .5; g.strokeStyle = '#7fe0d0'; g.globalAlpha = 1 - a; g.lineWidth = .4 * (1 - a) + .05; g.beginPath(); g.arc(r.x, r.y, 6.5 * Math.sqrt(a), 0, 7); g.stroke(); } g.globalAlpha = 1; rings = rings.filter(r => (r.l -= dt) > 0);
     // partenaire hors champ, barre du gardien
     g.setTransform(D, 0, 0, D, 0, 0); if (mode !== 'duo') v.h.forEach((h, i) => { if (i === me || h[8] === 2) return; const x = h[0] * s + ox, y = h[1] * s + oy; if (x > 0 && y > 0 && x < W && y < H) return; const a = Math.atan2(y - H / 2, x - W / 2), px = clamp(x, 26, W - 26), py = clamp(y, 130, H - 26); g.save(); g.translate(px, py); g.rotate(a); g.fillStyle = Art.TEAM[i]; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(16, 0); g.lineTo(-8, -10); g.lineTo(-8, 10); g.closePath(); g.fill(); g.stroke(); g.restore(); });
-    const boss = v.m.find(o => o[1] === 3); if (boss && on(boss[2], boss[3], 1)) { const w = Math.min(320, W * .7), x = (W - w) / 2, y = H * .2; g.fillStyle = '#000a'; g.fillRect(x - 3, y - 3, w + 6, 14); g.fillStyle = '#c8372d'; g.fillRect(x, y, w * boss[6], 8); }
-    if (mode !== 'guest' || v.h[1]) { const L = v.h.filter(h => !h[8]), inn = L.filter(h => Math.hypot(h[0] - e.x, h[1] - e.y) < 1.3); if (inn.length && msgT <= 0) { if (v.b) say("Il faut d'abord vaincre l'ogre", .3); else if (inn.length < L.length) say('La sortie attend ton partenaire', .3); } }
+    { const y0 = H * .2 + 30; v.gt.forEach((t, gi) => { if (t > 0 && map.gates[gi].k === 2) { g.font = '700 30px "Grenze Gotisch",serif'; g.textAlign = 'center'; g.fillStyle = '#0009'; g.beginPath(); g.roundRect(W / 2 - 34, y0 - 28, 68, 38, 8); g.fill(); g.fillStyle = t < 4 ? '#ff7a66' : Art.BC[2]; g.fillText(t + ' s', W / 2, y0); } }); }
+    const boss = v.m.find(o => o[1] === 4); if (boss && on(boss[2], boss[3], 1)) { const w = Math.min(320, W * .7), x = (W - w) / 2, y = H * .2; g.fillStyle = '#000a'; g.fillRect(x - 3, y - 3, w + 6, 14); g.fillStyle = '#c8372d'; g.fillRect(x, y, w * boss[6], 8); }
+    if (mode !== 'guest' || v.h[1]) { const L = v.h.filter(h => !h[8]), inn = L.filter(h => Math.hypot(h[0] - e.x, h[1] - e.y) < 1.3); if (inn.length && msgT <= 0) { if (v.b) say(`Il faut d'abord vaincre ${sp[4].name}`, .3); else if (inn.length < L.length) say("La sortie attend l'autre joueur", .3); } }
     lowT -= dt; if (lowT <= 0) v.h.forEach(h => { if (!h[8] && h[3] < 130 && h[3] > 0) { lowT = 12; say(CLASSES[h[7]].name + ' meurt de faim, vite, à manger !', 2.2); } });
   }
   const txt = (el, t) => { if (el.textContent !== t) el.textContent = t; }, mp = $('map').getContext('2d');
   let mapT = 0;
   function hud(v, dt) {
-    [0, 1].forEach(i => { const h = v.h[i], el = $('h' + i); el.style.visibility = h ? '' : 'hidden'; if (!h) return; const [a, b, c, d] = el.children; txt(a, CLASSES[h[7]].name + (mode !== 'duo' && i === me && v.h.length > 1 ? ' (toi)' : '')); txt(b, h[8] === 1 ? 'Mort' : h[8] === 2 ? 'Absent' : String(h[3])); c.firstChild.style.width = h[3] / h[4] * 100 + '%'; txt(d, `Niv. ${h[5]} · ${h[6]} potion${h[6] > 1 ? 's' : ''}`); el.classList.toggle('low', h[3] < 150); });
-    txt($('mid').children[0], 'Étage ' + v.f); txt($('mid').children[1], `${v.o} or · ${v.k} clé${v.k > 1 ? 's' : ''}`);
-    if ((mapT -= dt) < 0) { mapT = .2; mp.clearRect(0, 0, 112, 112); mp.fillStyle = '#0d0a09b0'; mp.fillRect(0, 0, 112, 112); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const c = map.g[y * N + x]; if (c && seen[y * N + x]) { mp.fillStyle = c === DOOR ? '#f0b43c' : c === NEST ? '#e0563f' : '#9a8f7c'; mp.fillRect(x * 2, y * 2, 2, 2); } } map.items.forEach((i, n) => { if (v.it[n] === '1' && seen[(i.y | 0) * N + (i.x | 0)] && (i.t === 2 || i.t === 0)) { mp.fillStyle = i.t === 2 ? '#ffe03c' : '#ff9d55'; mp.fillRect(i.x * 2 - 2, i.y * 2 - 2, 4, 4); } }); if (seen[(map.exit.y | 0) * N + (map.exit.x | 0)]) { mp.fillStyle = '#7fe0d0'; mp.fillRect(map.exit.x * 2 - 3, map.exit.y * 2 - 3, 6, 6); } v.h.forEach((h, i) => { if (h[8] !== 2) { mp.fillStyle = '#fff'; mp.fillRect(h[0] * 2 - 3, h[1] * 2 - 3, 6, 6); mp.fillStyle = Art.TEAM[i]; mp.fillRect(h[0] * 2 - 2, h[1] * 2 - 2, 4, 4); } }); }
+    [0, 1].forEach(i => { const h = v.h[i], el = $('h' + i); el.style.visibility = h ? '' : 'hidden'; if (!h) return; const [a, b, c, d] = el.children; txt(a, CLASSES[h[7]].name + (mode !== 'duo' && i === me && v.h.length > 1 ? ' (toi)' : '')); txt(b, h[8] === 1 ? 'Mort' : h[8] === 2 ? 'Absent' : String(h[3])); c.firstChild.style.width = h[3] / h[4] * 100 + '%'; txt(d, `Niv. ${h[5]} · ${h[6]} potion${h[6] > 1 ? 's' : ''} · ${h[12]} clé${h[12] > 1 ? 's' : ''}`); txt(el.children[4], h[13] + ' or'); el.classList.toggle('lead', v.h.length > 1 && h[13] > v.h[1 - i][13]); el.classList.toggle('low', h[3] < 150); });
+    txt($('mid').children[0], 'Étage ' + v.f); txt($('mid').children[1], v.h.length > 1 && v.h[0][13] !== v.h[1][13] ? name(v.h[0][13] > v.h[1][13] ? 0 : 1) + ' mène' : v.h.length > 1 ? 'Égalité' : v.h[0][14] + ' monstres');
+    if ((mapT -= dt) < 0) { mapT = .2; mp.clearRect(0, 0, 112, 112); mp.fillStyle = '#0d0a09b0'; mp.fillRect(0, 0, 112, 112); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const c = map.g[y * N + x]; if (c && seen[y * N + x]) { mp.fillStyle = c === DOOR ? '#f0b43c' : c === GATE ? '#4cc3e8' : c === NEST ? '#e0563f' : '#9a8f7c'; mp.fillRect(x * 2, y * 2, 2, 2); } } map.items.forEach((i, n) => { if (v.it[n] === '1' && seen[(i.y | 0) * N + (i.x | 0)] && (i.t === 2 || i.t === 0)) { mp.fillStyle = i.t === 2 ? '#ffe03c' : '#ff9d55'; mp.fillRect(i.x * 2 - 2, i.y * 2 - 2, 4, 4); } }); v.l.forEach(l => { if (l[1] === 2) { mp.fillStyle = '#ffe03c'; mp.fillRect(l[2] * 2 - 2, l[3] * 2 - 2, 4, 4); } }); map.buttons.forEach((b, n) => { if (v.bt[n] === '0' && seen[(b.y | 0) * N + (b.x | 0)]) { mp.fillStyle = Art.BC[b.k]; mp.fillRect(b.x * 2 - 2, b.y * 2 - 2, 4, 4); } }); if (seen[(map.exit.y | 0) * N + (map.exit.x | 0)]) { mp.fillStyle = '#7fe0d0'; mp.fillRect(map.exit.x * 2 - 3, map.exit.y * 2 - 3, 6, 6); } v.h.forEach((h, i) => { if (h[8] !== 2) { mp.fillStyle = '#fff'; mp.fillRect(h[0] * 2 - 3, h[1] * 2 - 3, 6, 6); mp.fillStyle = Art.TEAM[i]; mp.fillRect(h[0] * 2 - 2, h[1] * 2 - 2, 4, 4); } }); }
   }
   // fond du menu : les quatre héros face aux monstres, à la lueur des torches
+  let tsp = null;
   function title(time) {
     g.setTransform(D, 0, 0, D, 0, 0); g.fillStyle = '#2a1a16'; g.fillRect(0, 0, W, H); const s = Math.max(46, Math.min(W / 13, 84)); for (let y = 0; y < H / s * 3 + 1; y++) for (let x = -1; x < W / s * 1.5; x++) { g.fillStyle = (x * 7 + y * 13) % 5 ? '#4a3029' : '#573a30'; g.fillRect((x + (y % 2) * .5) * s * .7, y * s * .34, s * .66, s * .3); }
-    const fy = H * .8; g.fillStyle = '#6e4a3a'; g.fillRect(0, fy, W, H); for (let i = -14; i < 15; i++) { g.strokeStyle = '#0003'; g.lineWidth = 2; g.beginPath(); g.moveTo(W / 2 + i * s, fy); g.lineTo(W / 2 + i * s * 2.4, H); g.stroke(); }
-    g.save(); g.translate(0, fy + s * .55); const big = s * 1.5; [0, 1, 2, 3].forEach(i => { g.save(); g.translate(W * (.06 + .1 * i), (i % 2) * s * .5); g.scale(big, big); Art.hero(g, i, i % 2, -.1, time * 2 + i, 0); g.restore(); }); [[.93, 3], [.82, 2], [.72, 0], [.64, 1]].forEach(([x, t], i) => { g.save(); g.translate(W * x, (i % 2) * s * .5); g.scale(-big, big); Art.mons[t](g, Math.sin(time * 3 + i) * .5 + .5); g.restore(); }); g.restore();
+    if (!tsp) tsp = makeSpecies(Date.now() & 0xfffff, 7); const fy = H * .8; g.fillStyle = '#6e4a3a'; g.fillRect(0, fy, W, H); for (let i = -14; i < 15; i++) { g.strokeStyle = '#0003'; g.lineWidth = 2; g.beginPath(); g.moveTo(W / 2 + i * s, fy); g.lineTo(W / 2 + i * s * 2.4, H); g.stroke(); }
+    g.save(); g.translate(0, fy + s * .55); const big = s * 1.5; [0, 1, 2, 3].forEach(i => { g.save(); g.translate(W * (.06 + .1 * i), (i % 2) * s * .5); g.scale(big, big); Art.hero(g, i, i % 2, -.1, time * 2 + i, 0); g.restore(); }); [[.92, 4], [.82, 2], [.73, 0], [.65, 1]].forEach(([x, t], i) => { g.save(); g.translate(W * x, (i % 2) * s * .5); g.scale(-big, big); const q = tsp[t]; if (q.boss) g.scale(.8, .8); Art.mob(g, q, (time * .8 + i * .3) % 1); g.restore(); }); g.restore();
     const L = g.createRadialGradient(W / 2, H * .55, 0, W / 2, H * .55, Math.max(W, H) * .7); L.addColorStop(0, '#ff9a4a30'); L.addColorStop(1, '#070504d0'); g.fillStyle = L; g.fillRect(0, 0, W, H);
   }
-  function frame(now) { requestAnimationFrame(frame); const dt = sim(now); if (msgT > 0) msgT -= dt; $('msg').style.opacity = msgT > 0 && $('menu').hidden ? 1 : 0; if (view && map) { scene(view, dt, now / 1000); hud(view, dt); } else title(now / 1000); }
+  function frame(now) { requestAnimationFrame(frame); const dt = sim(now); if (msgT > 0) msgT -= dt; if (subT > 0) subT -= dt; $('sub').style.opacity = subT > 0 && $('menu').hidden ? 1 : 0; $('msg').style.opacity = msgT > 0 && $('menu').hidden ? 1 : 0; if (view && map) { scene(view, dt, now / 1000); hud(view, dt); } else title(now / 1000); }
   setInterval(() => { if (document.hidden && mode === 'host') sim(performance.now()); }, 250);
   size(); enter(); requestAnimationFrame(frame);
 }

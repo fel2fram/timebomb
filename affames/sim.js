@@ -2,7 +2,7 @@
 // L'hôte simule ; l'invité regénère la même carte depuis la graine et reçoit des instantanés.
 (function (root) {
   const N = 56;                                   // côté de la grille
-  const WALL = 0, FLOOR = 1, DOOR = 2, NEST = 3;  // NEST : nid à monstres, solide tant qu'il vit
+  const WALL = 0, FLOOR = 1, DOOR = 2, NEST = 3, GATE = 4;  // NEST : nid à monstres ; GATE : herse à bouton
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), r2 = n => Math.round(n * 100) / 100;
   const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
@@ -13,17 +13,34 @@
     { name: 'Mage', hp: 500, speed: 4.6, shot: 15, rate: .36, shotV: 13, melee: 10, armor: 1, kind: 2, bomb: 1.6 },
     { name: 'Archère', hp: 520, speed: 5.4, shot: 9, rate: .21, shotV: 16, melee: 11, armor: 1, kind: 3 }
   ];
-  const MON = [
-    { name: 'os', hp: 20, speed: 2.5, dmg: 9, r: .32, xp: 1 },
-    { name: 'spectre', hp: 12, speed: 3.5, dmg: 24, r: .3, xp: 1 },        // explose au contact
-    { name: 'cultiste', hp: 18, speed: 2.1, dmg: 13, r: .32, xp: 2 },      // tire de loin
-    { name: 'ogre', hp: 650, speed: 2.2, dmg: 34, r: .85, xp: 25 }         // gardien, tous les 3 étages
-  ];
+  // ----- espèces procédurales : 4 par étage + un gardien (indice 4) -----
+  const PRE = ['Grou', 'Zib', 'Krap', 'Blor', 'Mouf', 'Skri', 'Vrou', 'Glap', 'Trog', 'Pif', 'Bzou', 'Chaf', 'Gno', 'Spla', 'Ronf', 'Tchou'], SUF = ['flard', 'dax', 'gnard', 'zouk', 'pion', 'rax', 'moche', 'blob', 'tif', 'nok', 'quet', 'baffe', 'mol', 'chu'];
+  const BODIES = ['blob', 'pattes', 'araignee', 'volant', 'ver', 'champi'], MOVES = ['marche', 'zigzag', 'charge', 'bond'];
+  const ADJ = { boum: 'explosif', tir: 'cracheur', tir3: 'mitrailleur', voleur: 'voleur', double: 'dédoubleur', charge: 'chargeur', bond: 'bondissant', zigzag: 'zigzagueur', gros: 'géant' };
+  function makeSpecies(seed, floor) {
+    const R = rng((seed ^ 0x5bd1e995) + floor * 6151 | 0), pick = a => a[Math.floor(R() * a.length)], f = (a, b) => a + R() * (b - a), out = [], bodies = BODIES.slice(), hue = Math.floor(R() * 360);
+    // chaque étage pioche des rôles différents, de plus en plus tordus
+    const roles = floor === 1 ? ['bete', 'voleur'] : floor === 2 ? ['bete', 'boum', 'voleur'] : ['bete', 'boum', 'tir', 'voleur', 'double', 'tir3'];
+    for (let i = 0; i < 5; i++) {
+      const boss = i === 4, role = i === 0 ? 'bete' : boss ? pick(['tir3', 'anneau', 'spirale']) : roles.splice(Math.floor(R() * roles.length), 1)[0] || 'bete';
+      const move = floor === 1 && i === 0 ? 'marche' : role === 'tir' || role === 'tir3' ? 'marche' : pick(MOVES), size = boss ? 2.5 : f(.78, 1.32), k = size * size;
+      const body = bodies.length ? bodies.splice(Math.floor(R() * bodies.length), 1)[0] : pick(BODIES);
+      const sp = { i, body, role, move, size, boss, hue: (hue + i * 137) % 360, eyes: pick([1, 1, 2, 2, 3, 5]), horns: Math.floor(f(0, 3)), spikes: R() < .4, spots: R() < .5, teeth: Math.floor(f(1, 5)), tail: R() < .5, antenna: R() < .35 };
+      sp.r = boss ? .85 : Math.round(29 * size) / 100; sp.hp = boss ? 800 : (role === 'boum' ? 12 : role === 'voleur' ? 26 : 22) * k * f(.9, 1.15); sp.dmg = boss ? 34 : role === 'boum' ? 38 : role === 'tir' ? 16 : role === 'tir3' ? 12 : 13 * size * f(.9, 1.2);
+      sp.speed = boss ? f(2.1, 2.7) : (role === 'boum' ? 3.7 : role === 'voleur' ? 4 : role[0] === 't' ? 2.4 : 3.1) / Math.sqrt(size) * f(.92, 1.1); sp.xp = boss ? 30 : role === 'bete' ? 1 : 2;
+      const w = ADJ[role] || (move !== 'marche' && ADJ[move]) || (size > 1.2 ? ADJ.gros : ''); sp.name = pick(PRE) + pick(SUF) + (boss ? '' : w ? ' ' + w : ''); out.push(sp);
+    }
+    return out;
+  }
+  const count = floor => Math.min(4, 1 + floor);   // nombre d'espèces ordinaires à l'étage
   const FOOD = 0, GOLD = 1, KEY = 2, POTION = 3, CHEST = 4;
 
   // ----- génération -----
   function tryMap(seed, floor) {
     const R = rng(seed), ri = (a, b) => a + Math.floor(R() * (b - a + 1)), pick = a => a[Math.floor(R() * a.length)];
+    // mélange de Fisher-Yates : même résultat sur tous les navigateurs (un tri aléatoire, non)
+    const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const q2 = (x, y) => x * x + y * y;
     const g = new Uint8Array(N * N), at = (x, y) => y * N + x, rooms = [], want = Math.min(14, 7 + floor);
     for (let k = 0; k < 400 && rooms.length < want; k++) {
       const w = ri(6, 11), h = ri(5, 9), x = ri(2, N - w - 3), y = ri(3, N - h - 3);
@@ -43,41 +60,49 @@
     const start = pick(rooms), D0 = bfs(start.cx, start.cy), exit = rooms.reduce((a, b) => D0[at(b.cx, b.cy)] > D0[at(a.cx, a.cy)] ? b : a);
     if (exit === start) return null;
     // portes : la sortie si possible, et un coffre-fort ; une clé par groupe, toujours accessible
-    const doors = [], groups = [], blocked = new Set(), items = [];
+    const doors = [], groups = [], gates = [], buttons = [], wantBtn = floor > 1 && (floor % 2 === 0 || R() < .4), blocked = new Set(), items = [];
     const rim = o => { const c = []; for (let x = o.x - 1; x <= o.x + o.w; x++) for (const y of [o.y - 1, o.y + o.h]) if (g[at(x, y)]) c.push(at(x, y)); for (let y = o.y; y < o.y + o.h; y++) for (const x of [o.x - 1, o.x + o.w]) if (g[at(x, y)]) c.push(at(x, y)); return c; };
     const vaults = [];
-    for (const o of [exit, ...rooms.filter(o => o !== start && o !== exit).sort(() => R() - .5)]) {
-      if (groups.length >= (floor > 1 ? 2 : 1) || (o === exit && R() < .35)) continue;
+    for (const o of [exit, ...shuffle(rooms.filter(o => o !== start && o !== exit))]) {
+      if (groups.length >= (floor > 3 ? 3 : floor > 1 ? 2 : 1) || (o === exit && !wantBtn && R() < .35)) continue;
       const c = rim(o); if (!c.length || c.length > 5 || c.some(k => blocked.has(k))) continue;
       const nb = new Set([...blocked, ...c]), D = bfs(start.cx, start.cy, nb);
       if (rooms.some(p => p !== o && !vaults.includes(p) && D[at(p.cx, p.cy)] < 0)) continue; // couperait une autre salle
-      c.forEach(k => blocked.add(k)); groups.push(c); vaults.push(o);
+      const all = [...groups, c], vs = [...vaults, o]; if (vs.some((p, i) => bfs(start.cx, start.cy, new Set(all.flatMap((q, j) => j === i ? [] : q)))[at(p.cx, p.cy)] < 0)) continue; // ni une autre salle fermée
+      c.forEach(k => blocked.add(k)); groups.push(c); vaults.push(o); gates.push({ k: o === exit ? (wantBtn ? 1 : 0) : floor > 1 && (gates.some(q => q.k === 0) || R() < .6) ? 2 : 0, x: o.x, y: o.y, w: o.w, h: o.h, secs: 0 }); // 0 clé, 1 tous les boutons, 2 minuterie
     }
-    groups.forEach((c, gi) => c.forEach(k => { g[k] = DOOR; doors.push({ x: k % N, y: k / N | 0, g: gi }); }));
+    groups.forEach((c, gi) => c.forEach(k => { g[k] = gates[gi].k ? GATE : DOOR; doors.push({ x: k % N, y: k / N | 0, g: gi, k: gates[gi].k }); }));
     const used = new Set(), D = bfs(start.cx, start.cy, blocked);
-    const cell = o => { for (let k = 0; k < 60; k++) { const x = ri(o.x, o.x + o.w - 1), y = ri(o.y, o.y + o.h - 1), c = at(x, y); if (!used.has(c) && Math.hypot(x - o.cx, y - o.cy) > 1.3) { used.add(c); return { x: x + .5, y: y + .5 }; } } return null; };
+    const cell = o => { for (let k = 0; k < 60; k++) { const x = ri(o.x, o.x + o.w - 1), y = ri(o.y, o.y + o.h - 1), c = at(x, y); if (!used.has(c) && q2(x - o.cx, y - o.cy) > 2) { used.add(c); return { x: x + .5, y: y + .5 }; } } return null; };
     const put = (t, o) => { const c = cell(o); if (c) items.push({ t, ...c }); return !!c; };
     const open = rooms.filter(o => o !== start && !vaults.includes(o) && D[at(o.cx, o.cy)] >= 0), far = [...open].sort((a, b) => D[at(b.cx, b.cy)] - D[at(a.cx, a.cy)]);
     if (!open.length) return null;
-    for (let i = 0; i < groups.length; i++) if (!put(KEY, far[Math.min(i * 2 + ri(0, 1), far.length - 1)])) return null;
+    const button = (k, gi, o) => { const c = cell(o); if (c) buttons.push({ ...c, k, g: gi }); return !!c; };
+    for (let i = 0; i < groups.length; i++) {
+      const G = gates[i], v = vaults[i];
+      if (G.k === 0) { if (!put(KEY, far[Math.min(i * 2 + ri(0, 1), far.length - 1)])) return null; }
+      else if (G.k === 1) { const n = Math.min(open.length, 2 + (floor >> 1), 5), S = shuffle(open.slice()); for (let j = 0; j < n; j++) if (!button(1, i, S[j])) return null; }
+      else { const o = pick(open); if (!button(2, i, o)) return null; const b = buttons[buttons.length - 1], P = bfs(b.x | 0, b.y | 0, new Set(groups.flatMap((c, j) => j === i ? [] : c))), d = P[at(v.cx, v.cy)]; if (d < 0) return null; G.secs = Math.ceil(d / 4.2 * 1.12 + 2); }
+    }
+    for (let j = floor > 2 ? 2 : 1; j--;) button(3, -1, pick(open));
     vaults.forEach(o => { if (o !== exit) { for (let i = 0; i < 4; i++) put(CHEST, o); put(FOOD, o); put(POTION, o); } });
     // nids, nourriture, or
     const nests = [], mobs = [];
     for (const o of rooms) {
       if (o === start) { put(FOOD, o); continue; }
-      const n = vaults.includes(o) && o !== exit ? 0 : 1 + (R() < Math.min(.75, .15 + floor * .1) ? 1 : 0);
+      const n = vaults.includes(o) && o !== exit ? 0 : 1 + (R() < Math.min(.9, .3 + floor * .12) ? 1 : 0), kinds = count(floor);
       for (let i = 0; i < n; i++) {
         const c = { x: ri(o.x + 1, o.x + o.w - 2), y: ri(o.y + 1, o.y + o.h - 2) }, k = at(c.x, c.y);
-        if (used.has(k) || Math.hypot(c.x - o.cx, c.y - o.cy) < 2 || nests.some(q => Math.hypot(q.x - c.x, q.y - c.y) < 2.5)) continue;
-        used.add(k); g[k] = NEST; const z = R(); nests.push({ ...c, t: floor > 1 && z < .3 ? 1 : floor > 2 && z < .5 ? 2 : 0 });
+        if (used.has(k) || q2(c.x - o.cx, c.y - o.cy) < 4 || nests.some(q => q2(q.x - c.x, q.y - c.y) < 7)) continue;
+        used.add(k); g[k] = NEST; nests.push({ ...c, t: Math.floor(R() * kinds) });
       }
-      for (let i = ri(2, 3 + Math.min(4, floor)); i--;) { const c = cell(o); if (c) mobs.push({ ...c, t: floor > 1 && R() < .2 ? 1 : floor > 2 && R() < .2 ? 2 : 0 }); }
-      if (R() < .55) put(FOOD, o); for (let i = ri(1, 3); i--;) put(GOLD, o); if (R() < .18) put(POTION, o);
+      for (let i = ri(3, 5 + Math.min(5, floor)); i--;) { const c = cell(o); if (c) mobs.push({ ...c, t: Math.floor(R() * kinds) }); }
+      if (R() < .4) put(FOOD, o); for (let i = ri(1, 3); i--;) put(GOLD, o); if (R() < .18) put(POTION, o);
     }
     // vérification : tout reste atteignable une fois les portes ouvertes, nids compris comme obstacles
     const bl = new Set(nests.map(q => at(q.x, q.y))), DD = bfs(start.cx, start.cy, bl), DK = bfs(start.cx, start.cy, new Set([...bl, ...blocked]));
-    if (DD[at(exit.cx, exit.cy)] < 0 || items.some(i => DD[at(i.x | 0, i.y | 0)] < 0 || i.t === KEY && DK[at(i.x | 0, i.y | 0)] < 0)) return null;
-    return { g, rooms, start: { x: start.cx + .5, y: start.cy + .5 }, exit: { x: exit.cx + .5, y: exit.cy + .5 }, doors, items, nests, mobs, boss: floor % 3 === 0, seed, floor };
+    if (DD[at(exit.cx, exit.cy)] < 0 || buttons.some(b => DK[at(b.x | 0, b.y | 0)] < 0) || items.some(i => DD[at(i.x | 0, i.y | 0)] < 0 || i.t === KEY && DK[at(i.x | 0, i.y | 0)] < 0)) return null;
+    return { g, rooms, start: { x: start.cx + .5, y: start.cy + .5 }, exit: { x: exit.cx + .5, y: exit.cy + .5 }, doors, gates, buttons, items, nests, mobs, boss: floor % 3 === 0, seed, floor };
   }
   function makeMap(seed, floor) { for (let k = 0; ; k++) { const m = tryMap((seed + floor * 7919 + k * 104729) | 0, floor); if (m) return m; } }
 
@@ -93,33 +118,43 @@
 
   class Game {
     constructor(seed, classes, opt = {}) {
-      this.seed = seed | 0; this.floor = 0; this.t = 0; this.tether = opt.tether || 0; this.gold = 0; this.kills = 0; this.keys = 0; this.ev = []; this.over = false; this.id = 1;
+      this.seed = seed | 0; this.floor = 0; this.t = 0; this.tether = opt.tether || 0; this.ev = []; this.over = false; this.id = 1;
       this.heroes = classes.map(c => this.hero(c)); this.next();
     }
-    hero(c) { const C = CLASSES[c]; return { c, x: 0, y: 0, a: Math.PI / 2, hp: C.hp, max: C.hp, lvl: 1, xp: 0, pots: 1, st: 0, cd: 0, swing: 0, hurt: 0, mv: 0, pc: -1, inp: { x: 0, y: 0, a: 0, p: -1 } }; }
+    hero(c) { const C = CLASSES[c]; return { c, x: 0, y: 0, a: Math.PI / 2, hp: C.hp, max: C.hp, lvl: 1, xp: 0, pots: 1, st: 0, cd: 0, swing: 0, hurt: 0, mv: 0, keys: 0, gold: 0, kills: 0, big: 0, pc: -1, inp: { x: 0, y: 0, a: 0, p: -1 } }; }
     join(c) { const h = this.hero(c); this.heroes.push(h); this.place(h, 1); return h; }
     place(h, i) { const o = this.heroes.find(q => q !== h && q.st === 0), m = this.map.start; h.x = (o ? o.x : m.x) + (o ? 0 : i * .8 - .4); h.y = o ? o.y : m.y; }
     fx(t, x, y, v) { if (this.ev.length < 60) this.ev.push(v === undefined ? [t, r2(x), r2(y)] : [t, r2(x), r2(y), v]); }
     next() {
-      this.floor++; const m = this.map = makeMap(this.seed, this.floor); this.keys = 0; this.mons = []; this.shots = []; this.ft = 0; this.flow = null;
+      this.floor++; const m = this.map = makeMap(this.seed, this.floor); this.sp = makeSpecies(this.seed, this.floor); this.mons = []; this.shots = []; this.loot = []; this.first = null; this.dark = 0; this.btn = m.buttons.map(() => 0); this.gt = m.gates.map(() => 0); this.ft = 0; this.flow = null;
       this.items = m.items.map(i => ({ ...i, on: 1 })); this.doors = m.doors.map(d => ({ ...d, on: 1 }));
-      this.scale = 1 + .22 * (this.floor - 1);
-      this.nests = m.nests.map(n => ({ ...n, hp: Math.round(55 * this.scale), max: Math.round(55 * this.scale), cd: 1 + Math.random() * 2 }));
-      m.mobs.forEach(q => this.spawn(q.t, q.x, q.y)); if (m.boss) this.spawn(3, m.exit.x, m.exit.y);
-      this.heroes.forEach((h, i) => { if (h.st === 1) { h.st = 0; h.hp = Math.round(h.max * .5); } h.x = m.start.x + i * .8 - .4; h.y = m.start.y; h.inv = 1.5; });
+      this.scale = 1 + .27 * (this.floor - 1);
+      this.nests = m.nests.map(n => ({ ...n, hp: Math.round(75 * this.scale), max: Math.round(75 * this.scale), cd: .5 + Math.random() * 1.5 }));
+      m.mobs.forEach(q => this.spawn(q.t, q.x, q.y)); if (m.boss) this.spawn(4, m.exit.x, m.exit.y);
+      this.heroes.forEach((h, i) => { if (h.st === 1) { h.st = 0; h.hp = Math.round(h.max * .5); } h.x = m.start.x + i * .8 - .4; h.y = m.start.y; h.inv = 1.5; h.keys = 0; h.big = 0; });
       this.fx('floor', m.start.x, m.start.y);
     }
-    spawn(t, x, y) { const M = MON[t], hp = M.hp * this.scale; this.mons.push({ id: this.id++, t, x, y, a: 0, hp, max: hp, cd: Math.random(), hurt: 0, awake: 0, kx: 0, ky: 0 }); }
+    spawn(t, x, y, mini = 0) { const M = this.sp[t], hp = M.hp * this.scale * (mini ? .4 : 1), m = { id: this.id++, t, x, y, a: 0, hp, max: hp, cd: Math.random(), hurt: 0, awake: 0, kx: 0, ky: 0, mini, r: mini ? M.r * .7 : M.r, ph: Math.random() * 6, dc: 1 + Math.random() * 2, wind: 0, dash: 0, loot: 0, flee: 0, sum: 6 }; this.mons.push(m); return m; }
+    drop(t, x, y, n = 1) { if (this.loot.length < 60) this.loot.push({ id: this.id++, t, x, y, n, age: 0 }); }
+    // un héros tombé ou parti laisse ses clés sur place : l'étage reste toujours finissable
+    dropKeys(h) { while (h.keys > 0) { h.keys--; this.drop(KEY, h.x, h.y); } }
+    leave(h) { h.was = h.st; h.st = 2; this.dropKeys(h); }
+    free(x, y, R, n) { const o = []; for (let k = 0; k < 80 && o.length < n; k++) { const a = Math.random() * 6.3, d = 1.2 + Math.random() * R, p = { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d }; if (!hit(this.map.g, p.x, p.y, .35) && sight(this.map.g, { x, y }, p)) o.push(p); } return o; }
     get live() { return this.heroes.filter(h => h.st === 0); }
-    bossUp() { return this.mons.some(m => m.t === 3); }
+    bossUp() { return this.mons.some(m => m.t === 4); }
     distances() { const D = new Int16Array(N * N).fill(-1), g = this.map.g, q = []; for (const h of this.live) { const c = (h.y | 0) * N + (h.x | 0); if (D[c] < 0) { D[c] = 0; q.push(c); } } for (let h = 0; h < q.length; h++) { if (D[q[h]] > 26) break; for (const e of [1, -1, N, -N]) { const c = q[h] + e; if (D[c] < 0 && g[c] === FLOOR) { D[c] = D[q[h]] + 1; q.push(c); } } } this.flow = D; }
-    hurtHero(h, d) { if (h.st || h.inv > 0) return; h.hp -= d * CLASSES[h.c].armor * (1 + .13 * (this.floor - 1)); h.hurt = .18; this.fx('ouch', h.x, h.y); }
+    hurtHero(h, d) { if (h.st || h.inv > 0) return; h.hp -= d * CLASSES[h.c].armor * (1 + .17 * (this.floor - 1)); h.hurt = .18; this.fx('ouch', h.x, h.y); }
     hurtMon(m, d, by, dx = 0, dy = 0) {
-      m.hp -= d; m.hurt = .12; m.awake = 1; if (m.t !== 3) { m.kx += dx; m.ky += dy; }
-      if (m.hp <= 0 && !m.dead) { m.dead = 1; this.kills++; this.fx('die', m.x, m.y, m.t); if (m.t === 3) this.gold += 200;
-        for (const h of this.live) { h.xp += MON[m.t].xp * (h === by ? 1 : .6); const need = 14 + h.lvl * 10; if (h.xp >= need) { h.xp -= need; h.lvl++; h.max += 40; h.hp = Math.min(h.max, h.hp + 90); this.fx('lvl', h.x, h.y, h.lvl); } } }
+      m.hp -= d; m.hurt = .12; m.awake = 1; if (m.t !== 4) { m.kx += dx; m.ky += dy; }
+      if (m.hp <= 0 && !m.dead) {
+        const M = this.sp[m.t]; m.dead = 1; this.fx('die', m.x, m.y, m.t);
+        if (M.boss) for (const p of this.free(m.x, m.y, 2.5, 12)) this.drop(GOLD, p.x, p.y, 20);
+        if (m.loot) this.drop(GOLD, m.x, m.y, m.loot);
+        if (M.role === 'double' && !m.mini) for (const e of [-.25, .25]) { const q = this.spawn(m.t, m.x, m.y, 1); q.awake = 1; q.kx = e * 14; }
+        if (by) { by.kills++; if (!m.mini) by.xp += M.xp; const need = 16 + by.lvl * 12; if (by.xp >= need) { by.xp -= need; by.lvl++; by.max += 35; by.hp = Math.min(by.max, by.hp + 70); this.fx('lvl', by.x, by.y, by.lvl); } }
+      }
     }
-    hurtNest(n, d) { if (n.hp <= 0) return; n.hp -= d; this.fx('chip', n.x + .5, n.y + .5); if (n.hp <= 0) { n.hp = 0; this.map.g[n.y * N + n.x] = FLOOR; this.fx('boom', n.x + .5, n.y + .5); this.gold += 15; } }
+    hurtNest(n, d, by) { if (n.hp <= 0) return; n.hp -= d; this.fx('chip', n.x + .5, n.y + .5); if (n.hp <= 0) { n.hp = 0; this.map.g[n.y * N + n.x] = FLOOR; this.fx('boom', n.x + .5, n.y + .5); if (by) by.gold += 15; } }
     aim(h) { // aide à la visée : l'ennemi le mieux placé devant soi
       let best = null, bs = 99; const g = this.map.g;
       const see = (x, y, extra) => { const dx = x - h.x, dy = y - h.y, d = Math.hypot(dx, dy); if (d > 8.5) return; const da = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - h.a), Math.cos(Math.atan2(dy, dx) - h.a))), s = d * .3 + da * 3 + extra; if ((da < .65 || d < 1.8) && s < bs && (extra || sight(g, h, { x, y }))) { bs = s; best = Math.atan2(dy, dx); } };
@@ -129,61 +164,105 @@
     stepHero(h, dt) {
       const C = CLASSES[h.c], I = h.inp, g = this.map.g;
       h.cd -= dt; h.swing = Math.max(0, h.swing - dt); h.hurt = Math.max(0, h.hurt - dt); h.inv = Math.max(0, (h.inv || 0) - dt);
-      h.hp -= dt; // la faim
+      h.hp -= dt * (1.3 + .15 * this.floor); h.big = Math.max(0, h.big - dt); // la faim creuse avec la profondeur
       const ox = h.x, oy = h.y; h.mv = walk(g, h, I, dt, C.speed) ? 1 : 0; if (h.mv) h.a = Math.atan2(I.y, I.x);
       if (this.tether) for (const o of this.live) if (o !== h && (Math.abs(h.x - o.x) > Math.max(this.tether, Math.abs(ox - o.x)) || Math.abs(h.y - o.y) > Math.max(this.tether * .6, Math.abs(oy - o.y)))) { h.x = ox; h.y = oy; }
       if (I.a && h.cd <= 0) {
-        const a = this.aim(h), cx = Math.cos(a), cy = Math.sin(a), pow = 1 + .16 * (h.lvl - 1); h.a = a; h.cd = C.rate; h.swing = .16;
-        const near = this.mons.filter(m => { const dx = m.x - h.x, dy = m.y - h.y, d = Math.hypot(dx, dy); return d < 1.15 + MON[m.t].r && (dx * cx + dy * cy) / (d || 1) > .2; });
+        const a = this.aim(h), cx = Math.cos(a), cy = Math.sin(a), pow = (1 + .12 * (h.lvl - 1)) * (h.big > 0 ? 2.5 : 1); h.a = a; h.cd = C.rate; h.swing = .16;
+        const near = this.mons.filter(m => { const dx = m.x - h.x, dy = m.y - h.y, d = Math.hypot(dx, dy); return d < 1.15 + (h.big > 0 ? .6 : 0) + m.r && (dx * cx + dy * cy) / (d || 1) > .2; });
         if (near.length) { near.forEach(m => this.hurtMon(m, C.melee * pow, h, cx * 5, cy * 5)); this.fx('slash', h.x + cx * .7, h.y + cy * .7, r2(a)); }
         else { this.shots.push({ id: this.id++, k: C.kind, x: h.x + cx * .3, y: h.y + cy * .3, vx: cx * C.shotV, vy: cy * C.shotV, l: .85, d: C.shot * pow, by: h }); this.fx('shot', h.x, h.y, C.kind); }
       }
       if (I.p !== h.pc) { const go = h.pc >= 0 && I.p > h.pc; h.pc = I.p; if (go && h.pots > 0) { // compteur d'appuis : un appui bref n'est jamais perdu
-        h.pots--; const R = 6.5; this.fx('bomb', h.x, h.y); for (const m of this.mons) if (Math.hypot(m.x - h.x, m.y - h.y) < R) this.hurtMon(m, 60 * (C.bomb || 1) * this.scale, h); for (const n of this.nests) if (Math.hypot(n.x + .5 - h.x, n.y + .5 - h.y) < R) this.hurtNest(n, 40 * (C.bomb || 1) * this.scale); } }
+        h.pots--; const R = 6.5; this.fx('bomb', h.x, h.y); for (const m of this.mons) if (Math.hypot(m.x - h.x, m.y - h.y) < R) this.hurtMon(m, 60 * (C.bomb || 1) * this.scale, h); for (const n of this.nests) if (Math.hypot(n.x + .5 - h.x, n.y + .5 - h.y) < R) this.hurtNest(n, 40 * (C.bomb || 1) * this.scale, h); } }
       for (const i of this.items) if (i.on && Math.abs(i.x - h.x) < .65 && Math.abs(i.y - h.y) < .65) {
         if (i.t === FOOD && h.hp > h.max - 30) continue; i.on = 0; this.fx('get', i.x, i.y, i.t);
-        if (i.t === FOOD) h.hp = Math.min(h.max, h.hp + 130); if (i.t === GOLD) this.gold += 10; if (i.t === CHEST) this.gold += 50; if (i.t === KEY) this.keys++; if (i.t === POTION) h.pots++;
+        if (i.t === FOOD) h.hp = Math.min(h.max, h.hp + 110); if (i.t === GOLD) h.gold += 10; if (i.t === CHEST) h.gold += 50; if (i.t === KEY) h.keys++; if (i.t === POTION) h.pots++;
       }
-      if (this.keys) for (const d of this.doors) if (d.on && Math.abs(d.x + .5 - h.x) < 1.05 && Math.abs(d.y + .5 - h.y) < 1.05) { this.keys--; for (const e of this.doors) if (e.g === d.g) { e.on = 0; g[e.y * N + e.x] = FLOOR; } this.fx('door', d.x + .5, d.y + .5); break; }
-      if (h.hp <= 0) { h.hp = 0; h.st = 1; this.fx('dead', h.x, h.y); }
+      for (const l of this.loot) if (!l.off && l.age > .5 && Math.abs(l.x - h.x) < .65 && Math.abs(l.y - h.y) < .65) { if (l.t === FOOD && h.hp > h.max - 30) continue; l.off = 1; this.fx('get', l.x, l.y, l.t); if (l.t === GOLD) h.gold += l.n; if (l.t === KEY) h.keys++; if (l.t === FOOD) h.hp = Math.min(h.max, h.hp + 110); }
+      this.map.buttons.forEach((b, n) => { if (!this.btn[n] && Math.abs(b.x - h.x) < .55 && Math.abs(b.y - h.y) < .55) this.press(b, n, h); });
+      if (h.keys) for (const d of this.doors) if (d.on && !d.k && Math.abs(d.x + .5 - h.x) < 1.05 && Math.abs(d.y + .5 - h.y) < 1.05) { h.keys--; this.openGate(d.g); this.fx('door', d.x + .5, d.y + .5); break; }
+      if (h.hp <= 0) { h.hp = 0; h.st = 1; this.dropKeys(h); this.fx('dead', h.x, h.y); }
     }
+    openGate(gi) { for (const e of this.doors) if (e.g === gi) { e.on = 0; this.map.g[e.y * N + e.x] = FLOOR; } }
+    press(b, n, h) {
+      this.btn[n] = 1; const M = this.map, i = this.heroes.indexOf(h);
+      if (b.k === 1) { h.gold += 15; const left = M.buttons.filter((q, j) => q.k === 1 && !this.btn[j]).length; this.fx('btn', b.x, b.y, left); if (!left) this.openGate(b.g); }
+      if (b.k === 2) { this.gt[b.g] = M.gates[b.g].secs; this.openGate(b.g); this.fx('timer', b.x, b.y, this.gt[b.g]); }
+      if (b.k === 3) { // bouton mystère
+        const L = this.live, ev = ['or', 'embuscade', 'geant', 'festin', 'noir']; if (L.length > 1) ev.push('echange', 'echange'); const e = ev[Math.random() * ev.length | 0];
+        if (e === 'or') for (const p of this.free(b.x, b.y, 3.5, 14)) this.drop(GOLD, p.x, p.y, 10);
+        if (e === 'festin') for (const p of this.free(b.x, b.y, 2, 2)) this.drop(FOOD, p.x, p.y);
+        if (e === 'embuscade') for (const p of this.free(b.x, b.y, 3.5, 8)) this.spawn(Math.random() * count(this.floor) | 0, p.x, p.y).awake = 1;
+        if (e === 'geant') h.big = 12; if (e === 'noir') this.dark = 12;
+        if (e === 'echange') { const o = L.find(q => q !== h); [h.x, o.x, h.y, o.y] = [o.x, h.x, o.y, h.y]; h.inv = o.inv = 1; }
+        this.fx('myst', b.x, b.y, i * 10 + ['or', 'embuscade', 'geant', 'festin', 'noir', 'echange'].indexOf(e));
+      }
+    }
+    stepGates(dt) {
+      this.gt.forEach((t, gi) => { if (t <= 0) return; this.gt[gi] = t - dt; if (t - dt > 0) return; const G = this.map.gates[gi];
+        if (this.live.some(h => h.x > G.x - 1.5 && h.x < G.x + G.w + 1.5 && h.y > G.y - 1.5 && h.y < G.y + G.h + 1.5)) { this.gt[gi] = .01; return; } // jamais refermée sur un héros
+        for (const d of this.doors) if (d.g === gi) { d.on = 1; this.map.g[d.y * N + d.x] = GATE; for (const m of this.mons) if (Math.abs(m.x - d.x - .5) < .5 + m.r && Math.abs(m.y - d.y - .5) < .5 + m.r) this.hurtMon(m, 1e6); }
+        this.map.buttons.forEach((b, n) => { if (b.g === gi) this.btn[n] = 0; }); this.fx('door', G.x + G.w / 2, G.y + G.h / 2); });
+    }
+    fire(m, a, v, d) { if (this.shots.length < 120) this.shots.push({ id: this.id++, k: 4, x: m.x, y: m.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 2, d, foe: 1 }); }
     stepMon(m, dt) {
-      const M = MON[m.t], g = this.map.g; m.cd -= dt; m.hurt = Math.max(0, m.hurt - dt);
+      const M = this.sp[m.t], g = this.map.g, D = M.dmg * (m.mini ? .6 : 1); m.cd -= dt; m.hurt = Math.max(0, m.hurt - dt); m.ph += dt;
       let T = null, d = 99; for (const h of this.live) { const e = Math.hypot(h.x - m.x, h.y - m.y); if (e < d) { d = e; T = h; } }
       if (!T) return; const f = this.flow, c = (m.y | 0) * N + (m.x | 0), fd = f[c]; if (!m.awake) { if (d < 9 && fd >= 0 && fd < 14) m.awake = 1; else return; }
-      let dx = 0, dy = 0; const los = d < 9 && sight(g, m, T);
-      if (los) { dx = (T.x - m.x) / d; dy = (T.y - m.y) / d; if (m.t === 2 && d < 5.5) { const s = d < 3.5 ? -1 : 0; dx *= s; dy *= s; } }
-      else if (fd > 0) { let b = fd; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const e = f[c + j * N + i]; if (e >= 0 && e < b) { b = e; dx = (m.x | 0) + i + .5 - m.x; dy = (m.y | 0) + j + .5 - m.y; } } const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; }
-      const sp = M.speed * (1 + Math.min(.35, this.floor * .03)), reach = M.r + .42; m.mv = dx || dy ? 1 : 0; if (d < 9) m.a = Math.atan2(T.y - m.y, T.x - m.x); else if (m.mv) m.a = Math.atan2(dy, dx);
-      if (d > reach || m.t === 2) slide(g, m, dx * sp * dt, dy * sp * dt, Math.min(.42, M.r)); if (m.kx || m.ky) { slide(g, m, m.kx * dt, m.ky * dt, .3); m.kx *= .8; m.ky *= .8; if (Math.abs(m.kx) + Math.abs(m.ky) < .1) m.kx = m.ky = 0; }
-      if (d < reach + .12 && m.cd <= 0) { if (m.t === 1) { this.hurtHero(T, M.dmg); m.dead = 1; this.fx('die', m.x, m.y, 1); } else if (m.t !== 2) { this.hurtHero(T, M.dmg); m.cd = m.t === 3 ? 1 : .8; m.bite = 1; } }
-      if ((m.t === 2 || m.t === 3) && los && m.cd <= 0) { const n = m.t === 3 ? 7 : 1; for (let i = 0; i < n; i++) { const a = m.a + (i - (n - 1) / 2) * .28; this.shots.push({ id: this.id++, k: 4, x: m.x, y: m.y, vx: Math.cos(a) * 5.2, vy: Math.sin(a) * 5.2, l: 2, d: m.t === 3 ? 18 : M.dmg, foe: 1 }); } m.cd = m.t === 3 ? 2.2 : 1.9; this.fx('hex', m.x, m.y); }
+      let dx = 0, dy = 0; const los = d < 9 && sight(g, m, T), shooter = M.role === 'tir' || (M.role === 'tir3' && !M.boss); m.flee = Math.max(0, m.flee - dt);
+      if (m.flee > 0 && fd >= 0) { let b = -1; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const e = f[c + j * N + i]; if (e > b) { b = e; dx = (m.x | 0) + i + .5 - m.x; dy = (m.y | 0) + j + .5 - m.y; } } }
+      else if (los) { dx = (T.x - m.x) / d; dy = (T.y - m.y) / d; if (shooter && d < 6) { const s = d < 3.8 ? -1 : 0; dx *= s; dy *= s; } }
+      else if (fd > 0) { let b = fd; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const e = f[c + j * N + i]; if (e >= 0 && e < b) { b = e; dx = (m.x | 0) + i + .5 - m.x; dy = (m.y | 0) + j + .5 - m.y; } } }
+      const l = Math.hypot(dx, dy) || 1; if (l > 1 || !los) { dx /= l; dy /= l; }
+      let sp = M.speed * (1 + Math.min(.4, this.floor * .035)) * (m.mini ? 1.2 : 1); const reach = m.r + .42;
+      if (los && !m.flee) {
+        if (M.move === 'zigzag' && d > 1.3) { const z = Math.sin(m.ph * 6) * .95, ox = dx; dx -= dy * z; dy += ox * z; }
+        if (M.move === 'bond') sp *= Math.max(.1, Math.sin(m.ph * 6)) * 1.9;
+        if (M.move === 'charge') { m.dc -= dt; if (m.dash > 0) { m.dash -= dt; dx = m.dx; dy = m.dy; sp = 9.5; } else if (m.wind > 0) { m.wind -= dt; sp = 0; if (m.wind <= 0) { m.dash = .42; m.dx = (T.x - m.x) / d; m.dy = (T.y - m.y) / d; } } else if (m.dc <= 0 && d < 6 && d > 1.4) { m.wind = .5; m.dc = 2.6 + Math.random(); } }
+      } else m.wind = m.dash = 0;
+      m.mv = dx || dy ? 1 : 0; if (m.flee) m.a = Math.atan2(dy, dx); else if (d < 9) m.a = Math.atan2(T.y - m.y, T.x - m.x); else if (m.mv) m.a = Math.atan2(dy, dx);
+      if (d > reach || shooter || m.flee) slide(g, m, dx * sp * dt, dy * sp * dt, Math.min(.42, m.r)); if (m.kx || m.ky) { slide(g, m, m.kx * dt, m.ky * dt, .3); m.kx *= .8; m.ky *= .8; if (Math.abs(m.kx) + Math.abs(m.ky) < .1) m.kx = m.ky = 0; }
+      if (d < reach + .12 && m.cd <= 0 && !m.flee && !shooter) {
+        this.hurtHero(T, D * (m.dash > 0 ? 1.5 : 1)); m.cd = M.boss ? .9 : .7;
+        if (M.role === 'boum') { m.dead = 1; this.fx('boom', m.x, m.y); }
+        if (M.role === 'voleur' && !T.inv) { const n = Math.min(T.gold, 5 + this.floor * 3); if (n) { T.gold -= n; m.loot += n; m.flee = 7; this.fx('vol', T.x, T.y, n); } }
+      }
+      if (shooter && los && m.cd <= 0) { const n = M.role === 'tir3' ? 3 : 1; for (let i = 0; i < n; i++) this.fire(m, m.a + (i - (n - 1) / 2) * .26, 5.8, D); m.cd = n > 1 ? 2 : 1.6; this.fx('hex', m.x, m.y); }
+      if (M.boss && los) {
+        m.bc = (m.bc ?? 1.5) - dt; m.sum -= dt;
+        if (m.bc <= 0) { if (M.role === 'spirale') { m.sa = (m.sa || 0) + .55; for (const e of [0, 2.1, 4.2]) this.fire(m, m.sa + e, 4.6, 16); m.bc = .28; } else { const n = M.role === 'anneau' ? 16 : 7; for (let i = 0; i < n; i++) this.fire(m, m.a + (M.role === 'anneau' ? i / n * 6.283 : (i - 3) * .24), 5.2, 18); m.bc = M.role === 'anneau' ? 2.1 : 1.7; } this.fx('hex', m.x, m.y); }
+        if (m.sum <= 0) { m.sum = 7; for (const p of this.free(m.x, m.y, 2.2, 3)) if (this.mons.length < 70) this.spawn(0, p.x, p.y).awake = 1; }
+      }
     }
     step(dt = 1 / 30) {
       if (this.over) return; this.t += dt; const g = this.map.g;
       this.heroes.forEach(h => { if (!h.st) this.stepHero(h, dt); });
       if (!this.live.length) { if (!this.heroes.some(h => h.st === 1)) return; this.over = true; return; }
+      this.stepGates(dt); this.dark = Math.max(0, this.dark - dt); for (const l of this.loot) l.age += dt; this.loot = this.loot.filter(l => !l.off);
       if ((this.ft -= dt) <= 0) { this.ft = .25; this.distances(); }
-      for (const n of this.nests) if (n.hp > 0) { const D = this.flow, c = n.y * N + n.x, near = [1, -1, N, -N].filter(e => g[c + e] === FLOOR && D[c + e] >= 0 && D[c + e] < 13); if (!near.length) continue; n.cd -= dt; if (n.cd <= 0) { n.cd = Math.max(1.3, 3 - this.floor * .12) * (this.live.length > 1 ? .75 : 1); if (this.mons.length < 60) { const e = near[Math.random() * near.length | 0]; this.spawn(n.t, (c + e) % N + .5, ((c + e) / N | 0) + .5); this.mons.at(-1).awake = 1; } } }
+      for (const n of this.nests) if (n.hp > 0) { const D = this.flow, c = n.y * N + n.x, near = [1, -1, N, -N].filter(e => g[c + e] === FLOOR && D[c + e] >= 0 && D[c + e] < 13); if (!near.length) continue; n.cd -= dt; if (n.cd <= 0) { n.cd = Math.max(.9, 2.5 - this.floor * .14) * (this.live.length > 1 ? .7 : 1); if (this.mons.length < 70) { const e = near[Math.random() * near.length | 0]; this.spawn(n.t, (c + e) % N + .5, ((c + e) / N | 0) + .5); this.mons.at(-1).awake = 1; } } }
       this.mons.forEach(m => this.stepMon(m, dt));
       // les monstres s'écartent les uns des autres
-      const M = this.mons; for (let i = 0; i < M.length; i++) for (let j = i + 1; j < M.length; j++) { const a = M[i], b = M[j], dx = b.x - a.x, dy = b.y - a.y, r = MON[a.t].r + MON[b.t].r, q = dx * dx + dy * dy; if (q < r * r && q > 1e-6) { const l = Math.sqrt(q), k = (r - l) / l * .3; if (a.t !== 3) slide(g, a, -dx * k, -dy * k, .3); if (b.t !== 3) slide(g, b, dx * k, dy * k, .3); } }
+      const M = this.mons; for (let i = 0; i < M.length; i++) for (let j = i + 1; j < M.length; j++) { const a = M[i], b = M[j], dx = b.x - a.x, dy = b.y - a.y, r = a.r + b.r, q = dx * dx + dy * dy; if (q < r * r && q > 1e-6) { const l = Math.sqrt(q), k = (r - l) / l * .3; if (a.t !== 4) slide(g, a, -dx * k, -dy * k, .3); if (b.t !== 4) slide(g, b, dx * k, dy * k, .3); } }
       for (const s of this.shots) for (let k = 0; k < 2 && s.l > 0; k++) {
         s.x += s.vx * dt / 2; s.y += s.vy * dt / 2; s.l -= dt / 2;
-        const c = (s.y | 0) * N + (s.x | 0); if (g[c] !== FLOOR) { if (g[c] === NEST && !s.foe) this.hurtNest(this.nests.find(n => n.y * N + n.x === c), s.d); else this.fx('chip', s.x, s.y); s.l = 0; break; }
+        const c = (s.y | 0) * N + (s.x | 0); if (g[c] !== FLOOR) { if (g[c] === NEST && !s.foe) this.hurtNest(this.nests.find(n => n.y * N + n.x === c), s.d, s.by); else this.fx('chip', s.x, s.y); s.l = 0; break; }
         if (s.foe) { for (const h of this.live) if (Math.hypot(h.x - s.x, h.y - s.y) < .42) { this.hurtHero(h, s.d); s.l = 0; break; } }
-        else for (const m of M) if (!m.dead && Math.hypot(m.x - s.x, m.y - s.y) < MON[m.t].r + .16) { this.hurtMon(m, s.d, s.by, s.vx * .25, s.vy * .25); s.l = 0; break; }
+        else for (const m of M) if (!m.dead && Math.hypot(m.x - s.x, m.y - s.y) < m.r + .18) { this.hurtMon(m, s.d, s.by, s.vx * .25, s.vy * .25); s.l = 0; break; }
       }
       this.shots = this.shots.filter(s => s.l > 0); this.mons = M.filter(m => !m.dead);
-      const e = this.map.exit, L = this.live; if (L.length && !this.bossUp() && L.every(h => Math.hypot(h.x - e.x, h.y - e.y) < 1.3)) { this.gold += 25 * this.floor; this.next(); }
+      const e = this.map.exit, L = this.live, up = this.bossUp(), on = h => Math.hypot(h.x - e.x, h.y - e.y) < 1.3;
+      if (!up && !this.first) { const h = L.find(on); if (h) { this.first = h; const b = 20 + 10 * this.floor; h.gold += b; if (this.heroes.length > 1) this.fx('first', h.x, h.y, this.heroes.indexOf(h) * 1000 + b); } }
+      if (L.length && !up && L.every(on)) this.next();
     }
     snapshot(ev = this.ev) {
       const bits = a => a.map(o => o.on).join('');
-      return { t: r2(this.t), sd: this.seed, f: this.floor, h: this.heroes.map(h => [r2(h.x), r2(h.y), r2(h.a), Math.ceil(h.hp), h.max, h.lvl, h.pots, h.c, h.st, h.swing > 0 ? 1 : 0, h.hurt > 0 ? 1 : 0, h.mv]),
-        m: this.mons.map(m => [m.id, m.t, r2(m.x), r2(m.y), r2(m.a), m.hurt > 0 ? 1 : 0, m.t === 3 ? r2(m.hp / m.max) : 1]), p: this.shots.map(s => [s.id, s.k, r2(s.x), r2(s.y), r2(Math.atan2(s.vy, s.vx))]),
-        it: bits(this.items), dr: bits(this.doors), n: this.nests.map(n => r2(n.hp / n.max)), k: this.keys, o: this.gold, ks: this.kills, b: this.bossUp() ? 1 : 0, w: this.over ? 1 : 0, e: ev };
+      return { t: r2(this.t), sd: this.seed, f: this.floor, h: this.heroes.map(h => [r2(h.x), r2(h.y), r2(h.a), Math.ceil(h.hp), h.max, h.lvl, h.pots, h.c, h.st, h.swing > 0 ? 1 : 0, h.hurt > 0 ? 1 : 0, h.mv, h.keys, h.gold, h.kills, h.big > 0 ? 1 : 0]),
+        m: this.mons.map(m => [m.id, m.t, r2(m.x), r2(m.y), r2(m.a), m.hurt > 0 ? 1 : m.wind > 0 ? 2 : 0, m.t === 4 ? r2(m.hp / m.max) : 1, m.mini]), p: this.shots.map(s => [s.id, s.k, r2(s.x), r2(s.y), r2(Math.atan2(s.vy, s.vx))]),
+        it: bits(this.items), dr: bits(this.doors), n: this.nests.map(n => r2(n.hp / n.max)), l: this.loot.map(l => [l.id, l.t, r2(l.x), r2(l.y)]), bt: this.btn.join(''), gt: this.gt.map(t => Math.ceil(t)), dk: this.dark > 0 ? 1 : 0, b: this.bossUp() ? 1 : 0, w: this.over ? 1 : 0, e: ev };
     }
   }
-  root.Sim = { N, WALL, FLOOR, DOOR, NEST, CLASSES, MON, makeMap, Game, walk, clamp, rng };
+  root.Sim = { N, WALL, FLOOR, DOOR, NEST, GATE, CLASSES, makeSpecies, count, makeMap, Game, walk, clamp, rng };
   if (typeof module !== 'undefined') module.exports = root.Sim;
 })(typeof window !== 'undefined' ? window : globalThis);
