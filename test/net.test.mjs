@@ -3,6 +3,27 @@
 import { Net } from '../js/net.js';
 import * as G from '../js/game.js';
 import { makeNet, FAKE } from './fake-peer.mjs';
+import { makeAblyWorld } from './fake-ably.mjs';
+import { makeAblyPeer } from '../js/ably-peer.js';
+
+const ABLY = process.env.TRANSPORT === 'ably';
+// Monde de test : faux PeerJS, ou faux Ably + l'adaptateur réel js/ably-peer.js
+function world() {
+  if (!ABLY) {
+    const F = makeNet();
+    return {
+      peerFor: () => F.Peer,
+      freeze: (p) => { p.net.self?._freeze(); p.net.beacon?._freeze(); },
+      thaw: (p) => { p.net.self?._thaw(); p.net.beacon?._thaw(); },
+    };
+  }
+  const W = makeAblyWorld();
+  return {
+    peerFor: (room) => makeAblyPeer({ Ably: W.Ably, key: 'k', room }),
+    freeze: (p) => W.freeze(p.Peer.client),
+    thaw: (p) => W.thaw(p.Peer.client),
+  };
+}
 import assert from 'node:assert/strict';
 
 Object.assign(G.CFG, { declareMs: 900, turnMs: 900, botMin: 20, botMax: 60, revealMs: 60, sprintMs: 60, awayFreeMs: 600 });
@@ -14,9 +35,10 @@ const TRACE = [];
 process.on('exit', (c) => { if (c && process.env.NETDEBUG) console.log(TRACE.slice(-80).join('\n')); });
 
 function player(F, room, name, opts = {}) {
-  const p = { name, cid: opts.cid || 'cid-' + name, view: null, emos: [], lazy: !!opts.lazy };
+  const p = { name, cid: opts.cid || 'cid-' + name, view: null, emos: [], lazy: !!opts.lazy, F };
+  p.Peer = F.peerFor(room);
   p.net = new Net({
-    room, cid: p.cid, name, Peer: F.Peer, timing: T,
+    room, cid: p.cid, name, Peer: p.Peer, timing: T,
     debug: process.env.NETDEBUG ? (...a) => TRACE.push(`${Date.now() % 100000} ${a.join(' ')}`) : null,
     onState: (v) => {
       p.view = v;
@@ -83,14 +105,12 @@ function watchInvariants(ps) {
 function freeze(p) {
   p.frozen = true;
   clearInterval(p.net.timer);
-  p.net.self?._freeze();
-  p.net.beacon?._freeze();
+  p.F.freeze(p);
 }
 
 function thaw(p) {
   p.frozen = false;
-  p.net.self?._thaw();
-  p.net.beacon?._thaw();
+  p.F.thaw(p);
   p.net.timer = setInterval(() => p.net.loop(), T.tick);
 }
 
@@ -99,7 +119,7 @@ const seatOf = (S, cid) => S.seats.find((s) => s.cid === cid);
 
 // ---------------- Scénario A : une soirée mouvementée ----------------
 {
-  const F = makeNet();
+  const F = world();
   const room = 'a' + Date.now().toString(36);
   const ps = [];
   const w = watchInvariants(ps);
@@ -207,7 +227,7 @@ const seatOf = (S, cid) => S.seats.find((s) => s.cid === cid);
 
 // ---------------- Scénario B : deux hôtes simultanés → fusion ----------------
 {
-  const F = makeNet();
+  const F = world();
   const room = 'b' + Date.now().toString(36);
   const ps = [];
   const alice = player(F, room, 'Alice', { lazy: true });
@@ -234,7 +254,7 @@ const seatOf = (S, cid) => S.seats.find((s) => s.cid === cid);
 
 // ---------------- Scénario C : même personne dans deux onglets ----------------
 {
-  const F = makeNet();
+  const F = world();
   const room = 'c' + Date.now().toString(36);
   const ps = [];
   const h = player(F, room, 'Hôte', { lazy: true });
@@ -254,7 +274,7 @@ const seatOf = (S, cid) => S.seats.find((s) => s.cid === cid);
 
 // ---------------- Scénario D : grande table (11 humains), tous passent par le réseau ----------------
 {
-  const F = makeNet();
+  const F = world();
   const room = 'd' + Date.now().toString(36);
   const ps = [];
   const w = watchInvariants(ps);
@@ -284,7 +304,7 @@ const seatOf = (S, cid) => S.seats.find((s) => s.cid === cid);
 
 // ---------------- Scénario E : fermeture d'onglet (départ explicite) ----------------
 {
-  const F = makeNet();
+  const F = world();
   const room = 'e' + Date.now().toString(36);
   const ps = [];
   const a = player(F, room, 'Ana', { lazy: true });

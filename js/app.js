@@ -1,5 +1,6 @@
 // Interface « revue d'incidents » : rendu de l'état reçu de l'hôte et saisie des actions.
 import { Net, rid } from './net.js';
+import { makeAblyPeer } from './ably-peer.js';
 import * as G from './game.js';
 
 const $ = (id) => document.getElementById(id);
@@ -72,13 +73,29 @@ const ICON_TK = '<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="tr
 const ICON_LOCK = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
 
 // ---------- réseau ----------
-const net = window.Peer
-  ? new Net({
-    room, cid, name: myName || defaultName, Peer: window.Peer, peerOpts,
-    onState, onEmo, onStatus,
-    debug: qs.has('debug') ? (...a) => console.debug(...a) : null,
-  })
-  : null;
+// Transport : Ably si une clé est configurée (passe les VPN qui bloquent WebSocket/WebRTC), sinon PeerJS.
+function loadScript(src) {
+  return new Promise((res) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => res(true);
+    s.onerror = () => res(false);
+    document.head.append(s);
+  });
+}
+
+let net = null;
+async function makeNet() {
+  const opts = { room, cid, name: myName || defaultName, onState, onEmo, onStatus, debug: qs.has('debug') ? (...a) => console.debug(...a) : null };
+  if (window.ABLY_KEY && !qs.has('p2p')) {
+    if (!window.Ably && !(await loadScript('vendor/ably.min.js'))) return null;
+    const Peer = makeAblyPeer({ Ably: window.Ably, key: window.ABLY_KEY, room });
+    // battements plus espacés : chaque message compte dans le quota gratuit
+    return new Net({ ...opts, Peer, timing: { hb: 4000, chb: 4000, lost: 13000, peerLost: 15000, connTO: 7000, claim: 8000, grace: 16000 } });
+  }
+  if (!window.Peer) return null;
+  return new Net({ ...opts, Peer: window.Peer, peerOpts });
+}
 
 function onState(v, o) {
   S = v;
@@ -468,7 +485,7 @@ reacts.addEventListener('click', (e) => {
 
 $('cta').addEventListener('click', () => {
   const b = $('cta');
-  if (b.disabled || !b._run) return;
+  if (b.disabled || !b._run || !net) return;
   busyUntil = Date.now() + 1200;
   busyLabel = b.textContent;
   b._run();
@@ -528,11 +545,7 @@ document.addEventListener('submit', (e) => {
     $('joinIn').blur();
     $('mine').innerHTML = '<div class="skel">Connexion à la salle…</div>';
     $('meta').innerHTML = '<span class="pill">Connexion à la salle…</span>';
-    if (net) {
-      net.o.name = myName;
-      net.start();
-      net.setVisible(document.visibilityState === 'visible');
-    }
+    boot();
     return;
   }
   const f = e.target.closest('[data-form="name"]');
@@ -586,13 +599,20 @@ setInterval(() => {
   }
 }, 250);
 
-if (!net) {
-  overlay('Connexion impossible', 'Le module de connexion n’a pas pu être chargé. Vérifiez votre réseau puis rechargez la page.');
-  $('ovB').textContent = 'Recharger';
-} else if (!joined) {
+async function boot() {
+  net = await makeNet();
+  if (!net) {
+    overlay('Connexion impossible', 'Le module de connexion n’a pas pu être chargé. Vérifiez votre réseau puis rechargez la page.');
+    $('ovB').textContent = 'Recharger';
+    return;
+  }
+  net.start();
+  net.setVisible(document.visibilityState === 'visible');
+}
+
+if (!joined) {
   renderJoin();
   setTimeout(() => $('joinIn')?.focus(), 50);
 } else {
-  net.start();
-  net.setVisible(document.visibilityState === 'visible');
+  boot();
 }
