@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagnostic réseau — Plateforme Run</title>
+<meta name="robots" content="noindex">
+<style>
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f3f5f8;color:#17202b}
+main{max-width:640px;margin:0 auto;padding:20px 16px}
+h1{font-size:20px;margin:0 0 4px}p{margin:0 0 16px;color:#5b6878}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e1e6ec;border-radius:10px;overflow:hidden}
+td{padding:10px 12px;border-bottom:1px solid #e1e6ec;font-size:14px;vertical-align:top}
+td:last-child{text-align:right;font-weight:600;white-space:nowrap}
+.ok{color:#1c7c45}.ko{color:#c0272e}.wait{color:#8a95a3}
+small{color:#8a95a3;display:block}
+</style>
+</head>
+<body>
+<main>
+<h1>Diagnostic réseau</h1>
+<p>Laissez la page ouverte une quinzaine de secondes, puis faites une capture d’écran.</p>
+<table id="t"></table>
+</main>
+<script>
+{
+const T = document.getElementById('t');
+const row = (label, hint) => {
+  const tr = document.createElement('tr');
+  tr.innerHTML = '<td></td><td class="wait">…</td>';
+  tr.cells[0].textContent = label;
+  if (hint) { const s = document.createElement('small'); s.textContent = hint; tr.cells[0].append(s); }
+  T.append(tr);
+  return (ok, txt) => { tr.cells[1].className = ok ? 'ok' : 'ko'; tr.cells[1].textContent = txt || (ok ? 'OK' : 'Bloqué'); };
+};
+const timeout = (p, ms) => Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error('délai')), ms))]);
+
+function http(label, url, hint) {
+  const set = row(label, hint);
+  timeout(fetch(url, { mode: 'no-cors', cache: 'no-store' }), 8000).then(() => set(true), () => set(false));
+}
+function ws(label, url, hint) {
+  const set = row(label, hint);
+  let done = false;
+  try {
+    const w = new WebSocket(url);
+    const fin = (ok, txt) => { if (done) return; done = true; set(ok, txt); try { w.close(); } catch {} };
+    w.onopen = () => fin(true);
+    w.onerror = () => fin(false);
+    setTimeout(() => fin(false, 'Délai'), 8000);
+  } catch { set(false); }
+}
+function ice(label, servers, want, hint) {
+  const set = row(label, hint);
+  let pc;
+  try { pc = new RTCPeerConnection({ iceServers: servers }); } catch { return set(false, 'WebRTC absent'); }
+  let found = false;
+  pc.onicecandidate = (e) => {
+    if (e.candidate && e.candidate.candidate.includes(' typ ' + want)) { found = true; set(true); pc.close(); }
+  };
+  pc.createDataChannel('x');
+  pc.createOffer().then((o) => pc.setLocalDescription(o));
+  setTimeout(() => { if (!found) { set(false); try { pc.close(); } catch {} } }, 10000);
+}
+
+http('Internet (google.com)', 'https://www.google.com/favicon.ico');
+http('Serveur de connexion actuel (0.peerjs.com)', 'https://0.peerjs.com/');
+ws('WebSocket vers 0.peerjs.com', 'wss://0.peerjs.com/peerjs?key=peerjs&id=diag' + Math.random().toString(36).slice(2, 10) + '&token=t', 'canal temps réel du jeu actuel');
+ice('Liaison directe (UDP / STUN)', [{ urls: 'stun:stun.l.google.com:19302' }], 'srflx');
+ice('Relais PeerJS (TURN 3478)', [{ urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:eu-0.turn.peerjs.com:3478?transport=tcp'], username: 'peerjs', credential: 'peerjsp' }], 'relay');
+http('Supabase', 'https://supabase.com/favicon.ico', 'alternative temps réel');
+http('Ably', 'https://realtime.ably.io/', 'alternative temps réel');
+http('Firebase', 'https://firebase.google.com/favicon.ico', 'alternative temps réel');
+http('Cloudflare Workers', 'https://workers.cloudflare.com/favicon.ico', 'alternative : petit serveur gratuit');
+http('Metered (relais TURN 443)', 'https://www.metered.ca/favicon.ico');
+http('claude.ai', 'https://claude.ai/favicon.ico', 'version artefact Claude');
+}
+</script>
+</body>
+</html>
