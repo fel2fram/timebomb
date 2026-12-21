@@ -39,6 +39,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function makeAblyPeer({ Ably, key, room, clientOpts = {} }) {
   const client = new Ably.Realtime({ key, echoMessages: false, ...clientOpts });
+  if (typeof window !== 'undefined') {
+    client.connection.on((s) => {
+      if (s.reason) window.__rincErr = `Ably ${s.current} : ${s.reason.code || ''} ${s.reason.message || ''}`;
+    });
+  }
   const reg = client.channels.get(`rinc:reg-${room}`);
   const out = new Map(); // canaux des destinataires, en publication seule
   const peers = new Set();
@@ -136,7 +141,8 @@ export function makeAblyPeer({ Ably, key, room, clientOpts = {} }) {
         if (this.destroyed) return;
         this.open = true;
         this.emit('open', this.id);
-      } catch {
+      } catch (e) {
+        window.__rincErr = `Ably : ${e && (e.code || '')} ${e && e.message ? e.message : e}`;
         this._fail('server-error');
       }
     }

@@ -591,8 +591,9 @@ new ResizeObserver(() => { document.body.style.paddingBottom = `${$('ab').offset
 setInterval(() => {
   updateSla();
   if (joined && !S && joinAt && Date.now() - joinAt > 15000 && !$('stuck')) {
-    $('mine').innerHTML = '<div class="skel" id="stuck"><b>Connexion impossible pour l’instant.</b><br>La liaison directe entre appareils semble bloquée par ce réseau (Wi-Fi d’entreprise, VPN, navigateur restreint). La page réessaie toute seule ; sinon, passez en 4G/5G ou sur un autre réseau.</div>';
+    $('mine').innerHTML = '<div class="skel" id="stuck"><b>Connexion impossible pour l’instant.</b><br>La liaison directe entre appareils semble bloquée par ce réseau (Wi-Fi d’entreprise, VPN, navigateur restreint). La page réessaie toute seule ; sinon, passez en 4G/5G ou sur un autre réseau.<br><small id="errd"></small></div>';
   }
+  if ($('errd') && window.__rincErr) $('errd').textContent = 'Détail technique : ' + window.__rincErr;
   if (roleUntil && Date.now() > roleUntil) {
     roleUntil = 0;
     renderMine();
