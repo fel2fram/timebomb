@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Perchés</title>
+<meta name="claude:search" content="Jeu de saut à la perche à deux joueurs, avec une physique de pantins. On court, on plante sa perche et on pousse du pied un lampion suspendu à un câble jusqu'au but adverse. Décor de fête de village au crépuscule. Contre l'ordinateur, à deux sur un clavier, ou en ligne par lien. Ragdoll sports game, pole vault, versus.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#fff4dc;--night:#0e3a44;--red:#e4473b;--gold:#ffc145}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--night);color:var(--ink);font:600 16px/1.45 Nunito,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+[hidden]{display:none!important}
+button,.btn{font:800 17px/1.2 Nunito,system-ui,sans-serif;min-height:50px;padding:10px 20px;border:0;border-radius:12px;background:var(--ink);color:#12343c;cursor:pointer;text-decoration:none;display:grid;place-items:center;text-align:center}
+button:focus-visible,.btn:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.main{background:var(--red);color:#fff}
+#top{position:fixed;inset:calc(env(safe-area-inset-top,0px) + 10px) 12px auto;display:flex;justify-content:space-between;align-items:start;pointer-events:none}
+#top button{pointer-events:auto;min-height:44px;padding:8px 14px;font-size:15px;background:#0c2f38cc;color:var(--ink)}
+#score{font:400 40px/1 "Lilita One",Nunito,sans-serif;display:flex;gap:14px;align-items:center;background:#0c2f38cc;border-radius:14px;padding:6px 16px}
+#s0{color:#ff8478}#s1{color:var(--gold)}#score i{width:3px;height:26px;background:#fff4dc55;border-radius:2px}
+#msg{position:fixed;left:0;right:0;top:20%;text-align:center;font:400 clamp(30px,7vw,60px)/1.05 "Lilita One",Nunito,sans-serif;text-shadow:0 3px 0 #0c2f38;pointer-events:none;padding:0 16px}
+#net{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 72px);text-align:center;font-size:14px;pointer-events:none;text-shadow:0 1px 3px #000}
+#menu{position:fixed;inset:0;display:grid;place-items:center;overflow:auto;touch-action:pan-y;padding:16px;background:#0c2f3866}
+#card{width:min(400px,100%);background:#0c2f38f2;border-radius:20px;padding:22px;display:grid;gap:12px}
+h1{font:400 50px/1 "Lilita One",Nunito,sans-serif;margin:0}
+#card p{margin:0}.small{font-size:15px;opacity:.88}
+#link{width:100%;font:600 16px Nunito,sans-serif;padding:12px;border:0;border-radius:10px;background:#fff4dc;color:#12343c;user-select:text;-webkit-user-select:text}
+#pad{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);padding:0 max(14px,env(safe-area-inset-right,0px)) 0 max(14px,env(safe-area-inset-left,0px));display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+#pad div{display:flex;gap:10px}
+#pad button{pointer-events:auto;touch-action:none;width:clamp(68px,18.5vw,88px);height:clamp(68px,18.5vw,88px);padding:4px;border-radius:20px;background:#fff4dcd9;font-size:13px;gap:2px;align-content:center}
+#pad svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+#pad button.on{background:var(--gold);transform:translateY(2px)}
+#pad .go{background:var(--red);color:#fff}
+@media(max-height:480px){#card{padding:16px;gap:8px;width:min(620px,100%)}h1{font-size:34px}#home{grid-template-columns:1fr 1fr}#home .full{grid-column:1/-1}#msg{top:14%}}
+#home,#wait{display:grid;gap:10px}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="top"><button id="quit" hidden>Menu</button><div id="score" hidden><span id="s0">0</span><i></i><span id="s1">0</span></div><button id="snd">Son : oui</button></div>
+<div id="net"></div><div id="msg" role="status"></div>
+<div id="pad" hidden>
+ <div><button data-k="l"><svg viewBox="0 0 28 28"><path d="M17 5 8 14l9 9"/></svg>Reculer</button><button data-k="r"><svg viewBox="0 0 28 28"><path d="m11 5 9 9-9 9"/></svg>Avancer</button></div>
+ <div><button data-k="u"><svg viewBox="0 0 28 28"><path d="M4 23 22 6M14 5h9v9"/></svg>Lever</button><button data-k="d" class="go"><svg viewBox="0 0 28 28"><path d="M4 6l18 16M23 13v10H13"/></svg>Planter</button></div>
+</div>
+<div id="menu"><div id="card">
+ <h1>Perchés</h1>
+ <div id="home">
+  <p class="full">Prends ton élan, garde « Planter » appuyé et frappe le lampion avec les pieds. Il doit filer jusqu'au poteau adverse. Premier à 5.</p>
+  <button class="main" id="online">Jouer en ligne</button>
+  <a class="btn main" id="ext" hidden target="_blank" rel="noopener">Jouer en ligne</a>
+  <button id="solo">Contre l'ordinateur</button>
+  <button id="duo">À deux sur ce clavier</button>
+  <p class="small full" id="keys">Rouge : ZQSD (WASD). Jaune : flèches. Seul ou en ligne, les deux marchent.</p>
+ </div>
+ <div id="wait" hidden>
+  <p id="wtext"></p>
+  <input id="link" readonly aria-label="Lien de la partie">
+  <button class="main" id="share">Copier le lien</button>
+  <button id="cancel">Annuler</button>
+ </div>
+</div></div>
+<script src="vendor/planck.min.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="sim.js"></script>
+<script src="game.js"></script>
+</body></html>
