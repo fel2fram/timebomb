@@ -21,7 +21,7 @@ button.alt{background:#2b1f3d1f;color:var(--ink)}
 #num{font-variant-numeric:tabular-nums}
 #track{height:8px;border-radius:4px;background:#2b1f3d22;overflow:hidden;margin-top:3px}
 #fill{height:100%;width:0;background:var(--pollen);border-radius:4px;transition:width .2s}
-#msg{position:fixed;left:0;right:0;top:19%;text-align:center;padding:0 16px;font:400 clamp(24px,5.4vw,44px)/1.15 "Young Serif",Georgia,serif;pointer-events:none;text-shadow:0 0 12px var(--paper),0 0 4px var(--paper)}
+#msg{position:fixed;left:0;right:0;top:19%;text-align:center;padding:0 max(16px,calc(50% - 420px));font:400 clamp(22px,3.4vw,36px)/1.15 "Young Serif",Georgia,serif;pointer-events:none;text-shadow:0 0 12px var(--paper),0 0 4px var(--paper)}
 #net{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 76px);text-align:center;pointer-events:none}
 #net span{background:var(--ink);color:var(--paper);border-radius:8px;padding:4px 10px;font-size:14px}
 .veil{position:fixed;inset:0;display:grid;place-items:center;overflow:auto;touch-action:pan-y;padding:16px}
@@ -31,28 +31,57 @@ h1{font:400 52px/1 "Young Serif",Georgia,serif;margin:0}
 label{display:grid;gap:4px;font-weight:700;font-size:15px}
 input{width:100%;font:500 16px Figtree,system-ui,sans-serif;min-height:48px;padding:10px 12px;border:2px solid #2b1f3d55;border-radius:10px;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}
 .small{font-size:15px}
-#pick{place-items:end center;pointer-events:none;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 24px)}
-#pickbox{pointer-events:auto;width:min(760px,100%);background:var(--paper);border-radius:16px;padding:16px;display:grid;gap:12px}
-#pickbox h2{font:400 24px/1.1 "Young Serif",Georgia,serif;margin:0}
-#cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-#cards button{text-align:left;display:grid;gap:4px;align-content:start;padding:14px;font-weight:500;font-size:15px;line-height:1.35}
-#cards b{font-size:18px}#cards i{font-style:normal;color:#ffd277;font-size:14px}
+#goal{font-size:13px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#map{position:fixed;left:auto;top:calc(env(safe-area-inset-top,0px) + 74px);right:max(12px,env(safe-area-inset-right,0px));width:108px;height:108px;border-radius:50%;border:3px solid var(--paper);padding:0;min-height:0;background:var(--leaf);overflow:hidden}
+#map canvas{position:static;width:100%;height:100%}
+#map.big{width:min(78vw,70vh,440px);height:min(78vw,70vh,440px)}
+#bLab{position:fixed;left:max(14px,env(safe-area-inset-left,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 20px);background:var(--paper);color:var(--ink);min-height:52px}
+#bLab.new{background:var(--pollen)}
+#lab .card{width:min(780px,100%);gap:10px;padding:18px;grid-template-columns:minmax(0,300px) minmax(0,1fr);column-gap:22px;align-items:start}
+#lab h2{font:400 26px/1.1 "Young Serif",Georgia,serif;margin:0;grid-column:1/-1}
+#wheel{position:relative;width:100%;max-width:300px;aspect-ratio:1;margin:0 auto}
+#wheel canvas{position:absolute}
+#wheel button{position:absolute;width:20%;height:20%;min-height:0;padding:0;border-radius:50%;background:transparent;border:2px dashed #2b1f3d66;transform:translate(-50%,-50%)}
+#wheel button.full{border-style:solid;border-color:#2b1f3d33}
+#wheel button.sel{border:3px solid var(--rose)}
+#wheel.hold button{background:#f2a51633;border-color:#a85f05}
+#side{display:grid;gap:10px}
+#side h3{margin:0;font-size:15px}
+#offers,#bag{display:flex;flex-wrap:wrap;gap:8px}
+.org{display:flex;align-items:center;gap:6px;padding:4px 12px 4px 4px;min-height:48px;background:#2b1f3d14;color:var(--ink);font-size:15px}
+.org canvas{position:static;width:40px;height:40px;flex:none}
+.org.sel{background:var(--ink);color:var(--paper)}
+#offers .org{background:#f2a51640}
+#info{min-height:70px;font-size:15px}
+#safe{font-weight:700;font-size:14px}
 #pad{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 20px);display:flex;gap:12px;align-items:end}
 #pad button{touch-action:none;border-radius:50%;padding:0}
 #bPing{width:60px;height:60px;background:var(--paper);color:var(--ink);font-size:15px}
 #bDash{width:92px;height:92px;background:var(--rose);color:#fff}
 #bDash.off{background:#8d6a7c}
-@media(max-width:600px){#cards{grid-template-columns:1fr;gap:8px}#cards button{padding:10px 14px}#msg{top:22%}}
-@media(max-height:480px){.card{gap:8px;padding:16px;width:min(620px,100%)}h1{font-size:34px}#cards{grid-template-columns:repeat(3,1fr)}#pickbox{padding:12px}}
+@media(max-width:600px){#msg{top:27%;padding:0 16px}#lab .card{grid-template-columns:1fr;padding:14px}#wheel{max-width:min(230px,34vh)}#info{min-height:62px}#top button{padding:8px 10px}#top{gap:6px}#map{width:88px;height:88px}}
+@media(max-height:480px){.card{gap:8px;padding:16px;width:min(620px,100%)}h1{font-size:34px}#wheel{max-width:230px}#map{width:80px;height:80px}}
 </style></head><body>
 <canvas id="c"></canvas>
-<div id="top" hidden><button id="bMenu">Menu</button><div id="bar"><div id="lvl"><span id="ln"></span><span id="num"></span></div><div id="track"><div id="fill"></div></div></div><button id="bInv">Inviter</button></div>
+<div id="top" hidden><button id="bMenu">Menu</button><div id="bar"><div id="lvl"><span id="ln"></span><span id="num"></span></div><div id="track"><div id="fill"></div></div><div id="goal"></div></div><button id="bInv">Inviter</button></div>
 <div id="net" role="status"></div><div id="msg" role="status"></div>
 <div id="pad" hidden><button id="bPing">Ici !</button><button id="bDash">Élan</button></div>
-<div id="pick" class="veil" hidden><div id="pickbox"><h2 id="ph"></h2><div id="cards"></div></div></div>
+<button id="map" hidden aria-label="Carte, toucher pour agrandir"><canvas id="mc" width="440" height="440"></canvas></button>
+<button id="bLab" hidden>Atelier</button>
+<div id="lab" class="veil" hidden><div class="card">
+ <h2>Atelier</h2>
+ <div><div id="wheel"><canvas id="wc" width="600" height="600"></canvas></div></div>
+ <div id="side">
+  <p id="safe"></p>
+  <div id="offbox"><h3 id="oh"></h3><div id="offers"></div></div>
+  <div><h3>Réserve</h3><div id="bag"></div></div>
+  <p id="info" role="status"></p>
+  <button id="labok">Revenir au jeu</button>
+ </div>
+</div></div>
 <div id="menu" class="veil"><div class="card">
  <h1>Rosée</h1>
- <p>Récolte le pollen, évite les ombres. Reste près de tes alliées : le fil qui vous relie ramasse le pollen et entaille l'ennemi.</p>
+ <p>Explore la mare et réveille ses quatre bourgeons. Avale les petites proies, gagne des organes et choisis où les poser : leur place change tout.</p>
  <label>Ton nom<input id="name" maxlength="14" autocomplete="off"></label>
  <button id="play">Jouer</button>
  <p class="small" id="how"></p>
@@ -68,5 +97,5 @@ input{width:100%;font:500 16px Figtree,system-ui,sans-serif;min-height:48px;padd
 </div></div>
 <script src="../config.js"></script>
 <script src="../vendor/peerjs.min.js"></script>
-<script type="module" src="game.js"></script>
+<script type="module" src="game.js?v=2"></script>
 </body></html>

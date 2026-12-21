@@ -9,7 +9,7 @@ const srv = qs.get('srv');
 const OPTS = srv
   ? { host: srv.split(':')[0], port: +srv.split(':')[1] || 9000, path: '/', secure: false, debug: 0, config: { iceServers: [] } }
   : { debug: 0 };
-const ID = (code) => 'rosee-fel2fram-' + code;
+const ID = (code) => 'rosee2-fel2fram-' + code;
 
 export class Room {
   // cb : join(conn), data(conn, msg), left(conn), lost()
@@ -24,7 +24,7 @@ export class Room {
     } else {
       if (!window.ABLY_KEY || qs.has('p2p')) throw 'network';
       if (!window.AblyPubSub) await script('../vendor/ably-device.min.js?v=10').catch(() => { throw 'network'; });
-      this.AblyPeer ||= makeAblyPeer({ Ably: window.AblyPubSub, key: window.ABLY_KEY, room: 'rosee-' + this.code, clientId: this.cid });
+      this.AblyPeer ||= makeAblyPeer({ Ably: window.AblyPubSub, key: window.ABLY_KEY, room: 'rosee2-' + this.code, clientId: this.cid });
       P = this.AblyPeer;
     }
     if (this.dead) throw 'dead';

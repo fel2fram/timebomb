@@ -45,7 +45,9 @@ Test local avec un serveur PeerJS : `?srv=127.0.0.1:9000&fast` (et `?id=x` pour 
 
 Jeu coopératif en temps réel, de 1 à 8 : https://fel2fram.github.io/timebomb/rosee/
 
-- Des rosaces de verre dans une goutte de rosée. Le fil entre deux alliées proches récolte le pollen et entaille les ennemis.
+- Monde ouvert : une mare de cinq régions, quatre bourgeons à réveiller, puis le Tardigrade du Nid. Après la victoire, la mare repart en plus difficile.
+- Huit organes à poser sur huit emplacements autour de la rosace : la position change l'effet.
+- En vert, les proies à ta taille, à avaler directement. En sombre, le danger. Le fil entre deux alliées récolte et entaille.
 - `sim.js` : règles ; `net.js` : salle (PeerJS, puis Ably si le réseau bloque le P2P) ; `game.js` : commandes et affichage.
-- L'hôte simule. S'il part, une autre personne reprend la goutte en cours avec les greffes de chacun.
+- L'hôte simule. S'il part, une autre personne reprend la partie en cours avec les organes de chacun.
 - Tests : `node test/rosee.test.mjs`. En local : `?p2p&srv=127.0.0.1:9000&debug` (et `&id=x` pour simuler plusieurs joueurs).
