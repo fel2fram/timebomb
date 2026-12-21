@@ -80,8 +80,19 @@
   const BC = ['', '#ff9a3c', '#4cc3e8', '#e86ac0'];
   function button(g, k, on, time) { rr(g, '#0008', -.44, -.3, .88, .74, .1); rr(g, '#8b8478', -.42, -.36, .84, .72, .1); rr(g, '#6b655b', -.36, -.3, .72, .6, .08); const d = on ? .04 : -.09; g.fillStyle = '#0006'; g.beginPath(); g.ellipse(0, .05, .27, .2, 0, 0, TAU); g.fill();
     g.globalAlpha = on ? .45 : 1; g.fillStyle = '#0005'; g.beginPath(); g.ellipse(0, .04, .25, .18, 0, 0, TAU); g.fill(); g.fillStyle = BC[k]; g.beginPath(); g.ellipse(0, d, .25, .18, 0, 0, TAU); g.fill(); g.fillStyle = '#ffffff66'; g.beginPath(); g.ellipse(-.06, d - .06, .1, .045, 0, 0, TAU); g.fill();
-    if (k === 3) { g.fillStyle = DARK; g.font = '800 .3px "Alegreya Sans",sans-serif'; g.textAlign = 'center'; g.fillText('?', 0, d + .1); } if (k === 2) { g.strokeStyle = DARK; g.lineWidth = .035; g.beginPath(); g.arc(0, d, .1, 0, TAU); g.moveTo(0, d - .06); g.lineTo(0, d); g.lineTo(.05, d); g.stroke(); } g.globalAlpha = 1;
+    if (k === 3) { g.fillStyle = DARK; g.font = '800 .3px "Alegreya Sans",sans-serif'; g.textAlign = 'center'; g.fillText('★', 0, d + .1); } if (k === 2) { g.strokeStyle = DARK; g.lineWidth = .035; g.beginPath(); g.arc(0, d, .1, 0, TAU); g.moveTo(0, d - .06); g.lineTo(0, d); g.lineTo(.05, d); g.stroke(); } g.globalAlpha = 1;
     if (!on) { g.strokeStyle = BC[k]; g.globalAlpha = .5 - .5 * (time % 1); g.lineWidth = .05; g.beginPath(); g.ellipse(0, 0, .3 + (time % 1) * .4, .22 + (time % 1) * .3, 0, 0, TAU); g.stroke(); g.globalAlpha = 1; } }
+  // pièges : cadre rouge à chevrons et pictogramme propre à chacun ; origine au centre de la case
+  function trap(g, t, st, time) {
+    const R = '#d63a2c'; if (t !== 3) { rr(g, '#2b1512', -.47, -.47, .94, .94, .07); g.strokeStyle = R; g.lineWidth = .07; g.setLineDash([.15, .09]); g.strokeRect(-.42, -.42, .84, .84); g.setLineDash([]); }
+    if (t === 0) for (const y of [-.22, .04, .3]) for (const x of [-.25, 0, .25]) { circ(g, x, y, .055, '#000'); if (st) { const h = st === 2 ? .42 : .12; poly(g, '#dfe7ea', x - .06, y, x, y - h, x + .06, y); poly(g, '#8b979d', x, y, x, y - h, x + .06, y); if (st === 2) poly(g, R, x - .02, y - h + .12, x, y - h, x + .02, y - h + .12); } }
+    if (t === 3) { g.fillStyle = '#4f8f1f'; g.beginPath(); g.ellipse(0, .05, .5, .4, 0, 0, TAU); g.fill(); g.fillStyle = '#8fd43a'; g.beginPath(); g.ellipse(-.02, .02, .42, .32, 0, 0, TAU); g.fill(); for (let k = 0; k < 3; k++) { const p = (time * .7 + k * .37) % 1; g.globalAlpha = 1 - p; circ(g, -.2 + k * .2, .05 - (k % 2) * .12, .04 + p * .07, '#d6ff8a'); } g.globalAlpha = 1; g.strokeStyle = R; g.lineWidth = .05; g.setLineDash([.12, .1]); g.beginPath(); g.ellipse(0, .05, .48, .39, 0, 0, TAU); g.stroke(); g.setLineDash([]); return; }
+    g.globalAlpha = st && t ? .35 : 1;
+    if (t === 1) { circ(g, 0, -.06, .22, '#f3ead2'); rr(g, '#f3ead2', -.12, .06, .24, .17, .03); circ(g, -.09, -.05, .06, '#2b1512'); circ(g, .09, -.05, .06, '#2b1512'); line(g, '#2b1512', .03, -.04, .13, -.04, .22); line(g, '#2b1512', .03, .04, .13, .04, .22); }
+    if (t === 2) { g.fillStyle = '#f3ead2'; g.beginPath(); g.ellipse(0, 0, .28, .17, 0, 0, TAU); g.fill(); circ(g, 0, 0, .1, '#2b1512'); line(g, R, .08, -.25, .22, .25, -.22); }
+    if (t === 4) { circ(g, 0, .07, .2, '#a9804a'); poly(g, '#a9804a', -.1, -.08, .1, -.08, .15, -.24, -.15, -.24); line(g, '#5b3a1c', .05, -.1, -.1, .1, -.1); line(g, '#2b1512', .06, .02, .1, .16, .22); circ(g, .25, .28, .07, '#f0b43c'); }
+    g.globalAlpha = 1;
+  }
   function gate(g, k) { rr(g, '#0007', -.5, .3, 1, .2, .02); for (let i = 0; i < 4; i++) { rr(g, '#59636a', -.44 + i * .25, -.7, .1, 1.14, .02); rr(g, '#9fb0b8', -.44 + i * .25, -.7, .035, 1.14, .01); poly(g, '#59636a', -.46 + i * .25, .42, -.32 + i * .25, .42, -.39 + i * .25, .54); } for (const y of [-.55, 0]) rr(g, '#46505a', -.5, y, 1, .1, .02); circ(g, 0, -.24, .15, '#2a1a18'); circ(g, 0, -.24, .11, BC[k]); }
   function shot(g, k) { // vers la droite
     if (k === 0) { rr(g, '#aab4b8', .02, -.14, .16, .28, .03); line(g, '#7a4a2a', .06, -.2, 0, .05, 0); }
@@ -90,5 +101,5 @@
     if (k === 3) { line(g, '#c79a5b', .045, -.3, 0, .2, 0); poly(g, '#eef4f6', .16, -.06, .32, 0, .16, .06); }
     if (k === 4) { circ(g, 0, 0, .2, '#ff8b3c55'); circ(g, 0, 0, .13, '#ff7a2c'); circ(g, 0, 0, .06, '#ffe9a8'); }
   }
-  window.Art = { hero, mob, button, gate, BC, items, nest, door, shot, circ, TEAM, TAU };
+  window.Art = { hero, mob, button, trap, gate, BC, items, nest, door, shot, circ, TEAM, TAU };
 })();
