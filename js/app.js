@@ -1,7 +1,7 @@
 // Interface « revue d'incidents » : rendu de l'état reçu de l'hôte et saisie des actions.
-import { Net, rid } from './net.js?v=8';
-import { makeAblyPeer } from './ably-peer.js?v=8';
-import * as G from './game.js?v=8';
+import { Net, rid } from './net.js?v=9';
+import { makeAblyPeer } from './ably-peer.js?v=9';
+import * as G from './game.js?v=9';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -53,7 +53,7 @@ if (srv) {
 let S = null;
 let off = 0;
 let me = -1;
-let sel = null; // ticket sélectionné { t, tk }
+let sel = null; // collègue sélectionné (index de siège)
 let draft = null; // brouillon du stand-up
 let roleUntil = 0;
 let editing = false;
@@ -88,7 +88,7 @@ let net = null;
 async function makeNet() {
   const opts = { room, cid, name: myName || defaultName, onState, onEmo, onStatus, debug: qs.has('debug') ? (...a) => console.debug(...a) : null };
   if (window.ABLY_KEY && !qs.has('p2p')) {
-    if (!window.AblyPubSub && !(await loadScript('vendor/ably-device.min.js?v=8'))) return null;
+    if (!window.AblyPubSub && !(await loadScript('vendor/ably-device.min.js?v=9'))) return null;
     const Peer = makeAblyPeer({ Ably: window.AblyPubSub, key: window.ABLY_KEY, room, clientId: cid });
     // battements plus espacés : chaque message compte dans le quota gratuit
     return new Net({ ...opts, Peer, timing: { hb: 4000, chb: 4000, lost: 13000, peerLost: 15000, connTO: 7000, claim: 8000, grace: 16000 } });
@@ -135,16 +135,15 @@ function avatar(nm, bot) {
   return `<span class="av${bot ? ' bot' : ''}" style="--h:${h}" aria-hidden="true">${esc(ini)}</span>`;
 }
 
+const canPick = () => S && S.phase === 'cut' && me >= 0 && S.pliers === me;
 function validSel() {
-  if (!sel || !S || S.phase !== 'cut' || S.pliers !== me) return false;
-  const t = S.seats[sel.t];
-  return !!t && sel.t !== me && t.hand.some((x) => x.i === sel.tk);
+  return canPick() && sel != null && sel !== me && !!S.seats[sel] && S.seats[sel].hand.length > 0;
 }
 
 function needsMe() {
   if (!S || me < 0) return false;
   const s = S.seats[me];
-  return (S.phase === 'declare' && !s.decl) || (S.phase === 'cut' && S.pliers === me);
+  return (S.phase === 'declare' && !s.decl) || canPick();
 }
 
 function toast(text) {
@@ -166,13 +165,11 @@ function render() {
   renderConn();
   if (!S) return;
   renderHead();
-  renderKpis();
   renderNow();
   renderMine();
   renderTeam();
   renderJournal();
   renderBar();
-  renderFoot();
   notify();
 }
 
@@ -184,187 +181,96 @@ function renderConn() {
   el.lastElementChild.textContent = txt;
 }
 
-function phasePill() {
-  switch (S.phase) {
-    case 'lobby': return ['', 'En attente des intervenants'];
-    case 'declare': return ['blue', 'Stand-up en cours'];
-    case 'cut':
-    case 'reveal': return ['amber', 'Revue en cours'];
-    case 'sprint': return ['', 'Changement de sprint'];
-    default: return S.winner === 'blue' ? ['green', 'Résolu'] : ['red', 'Escaladé'];
-  }
-}
-
 function renderHead() {
   $('crumb').textContent = `INC-${S.inc}`;
-  $('title').textContent = S.title || 'Revue d’incidents — en attente de démarrage';
-  const [c, label] = phasePill();
+  $('title').textContent = S.title || 'Revue d’incidents';
   const online = S.peers.filter((p) => !p.pend).length;
-  const parts = [`<span class="pill ${c}">${esc(label)}</span>`];
-  if (S.round) parts.push(`<span>Sprint ${S.round} sur ${G.CFG.rounds}</span>`);
-  if (S.seats.length && S.phase !== 'lobby') parts.push(`<span>${plural(S.seats.length, 'intervenant')}</span>`);
-  parts.push(`<span>${online} en ligne</span>`);
-  $('meta').innerHTML = parts.join('');
+  $('meta').textContent = `Plateforme · Équipe Run · ${online} en ligne · salle #${room}`;
   const ps = S.peers.filter((p) => !p.pend);
   $('presence').innerHTML = ps.slice(0, 5).map((p) => avatar(p.name)).join('') + (ps.length > 5 ? `<span class="av" style="--h:215">+${ps.length - 5}</span>` : '');
 }
 
-function renderKpis() {
-  const n = S.seats.length;
-  const playing = S.phase !== 'lobby' && n;
-  $('kFix').innerHTML = playing ? `${S.fixes}<small> / ${n}</small>` : '–';
-  $('kFixB').style.width = playing ? `${(100 * S.fixes) / n}%` : '0%';
-  $('kSprint').innerHTML = playing ? `${S.round}<small> / ${G.CFG.rounds}</small>` : '–';
-  [...$('kSteps').children].forEach((x, k) => x.classList.toggle('on', playing && k < S.round));
-  const left = playing && S.phase !== 'end' ? Math.max(0, n - S.cuts) : null;
-  $('kCuts').innerHTML = left == null ? '–' : `${left}<small> / ${n}</small>`;
-  $('kCutsB').style.width = left == null ? '0%' : `${(100 * (n - left)) / n}%`;
-  updateSla();
-}
-
-function updateSla() {
-  const L = $('kSlaL');
-  const V = $('kSla');
-  const B = $('kSlaB');
-  const BAR = $('kSlaBar');
-  BAR.className = 'bar sla';
-  if (!S || !(S.phase === 'declare' || S.phase === 'cut')) {
-    L.textContent = 'SLA';
-    V.textContent = '–';
-    B.style.width = '0%';
-    return;
-  }
-  const now = Date.now() + off;
-  let label;
-  if (S.phase === 'declare') {
-    label = 'SLA · stand-up';
-  } else {
-    const s = S.seats[S.pliers];
-    if (G.isAuto(s)) {
-      L.textContent = `Revue · ${G.seatName(S, s)}`;
-      V.textContent = 'Auto';
-      B.style.width = '100%';
-      return;
-    }
-    label = S.pliers === me ? 'SLA · votre revue' : `SLA · revue de ${G.seatName(S, s)}`;
-  }
-  const rem = Math.max(0, S.deadline - now);
-  const sec = Math.ceil(rem / 1000);
-  L.textContent = label;
-  V.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-  B.style.width = `${Math.min(100, (100 * rem) / (S.span || 60000))}%`;
-  if (rem < 5000) BAR.classList.add('hot');
-  else if (rem < 15000) BAR.classList.add('warn');
-}
-
-function renderJoin() {
-  $('mine').innerHTML = `<div class="mine-h"><div class="who">${avatar('?')}<div><b>Rejoindre la revue</b><div class="sub">Salle #${esc(room)}</div></div></div></div><div class="mine-b"><p class="note">Indiquez le nom affiché aux autres intervenants.</p><form class="namef" data-form="join"><input id="joinIn" maxlength="24" autocomplete="nickname" placeholder="Votre nom" aria-label="Votre nom"><button class="btn primary" type="submit">Rejoindre</button></form></div>`;
-  $('team').innerHTML = '';
-  $('journal').innerHTML = '<div class="card-h"><h2>Journal d’activité</h2></div><ol class="log"><li><time></time><span class="d"></span><span class="muted">Disponible après connexion.</span></li></ol>';
-  $('meta').innerHTML = '<span class="pill">Identification</span>';
-}
-
-// Une phrase : qui doit agir maintenant. Puis la dernière inspection, décomposée.
+// Bandeau : une phrase pour qui doit agir, l'état de la partie, le chrono, la dernière inspection.
 function renderNow() {
   const el = $('now');
-  if (!S || S.phase === 'lobby') { el.hidden = true; return; }
-  el.hidden = false;
   const n = S.seats.length;
   let who = null;
   let t;
   let sub = '';
-  let mine = false;
-  if (S.phase === 'declare') {
+  let cls = 'now';
+  if (S.phase === 'lobby') {
+    const k = S.peers.length;
+    t = 'En attente du démarrage';
+    sub = `${plural(k, 'participant')} connecté${k > 1 ? 's' : ''} · ${Math.max(G.CFG.minSeats, k)} postes, les places vides sont tenues par la réponse automatique`;
+  } else if (S.phase === 'declare') {
     const wait = S.seats.filter((s) => !s.decl);
-    mine = me >= 0 && !S.seats[me].decl;
-    t = mine ? 'À vous : publiez votre stand-up' : 'Stand-up : chacun annonce ses tickets';
-    sub = `En attente de ${wait.map((s) => G.seatName(S, s)).join(', ') || 'personne'}. Ensuite, ${G.seatName(S, S.seats[S.pliers])} ouvrira la revue.`;
+    const mine = me >= 0 && !S.seats[me].decl;
+    if (mine) cls += ' me';
+    t = mine ? 'À vous : annoncez vos tickets (stand-up)' : 'Stand-up : chacun annonce ses tickets';
+    sub = `Sprint ${S.round}/${G.CFG.rounds} · correctifs ${S.fixes}/${n} · en attente : ${wait.map((s) => G.seatName(S, s)).join(', ')}`;
   } else if (S.phase === 'cut' || S.phase === 'reveal') {
     const r = S.seats[S.pliers];
     who = G.seatName(S, r);
-    mine = S.phase === 'cut' && S.pliers === me;
+    const mine = S.phase === 'cut' && S.pliers === me;
+    if (mine) cls += ' me';
     if (S.phase === 'reveal') t = `${who} devient relecteur`;
-    else t = mine ? 'À vous : choisissez un ticket chez un collègue' : `${who} choisit un ticket à inspecter${G.isAuto(r) ? ' (réponse auto)' : ''}`;
-    sub = `Revue ${Math.min(n, S.cuts + (S.phase === 'cut' ? 1 : 0))} sur ${n} du sprint ${S.round} · ${S.fixes}/${n} correctifs validés`;
+    else t = mine ? 'À vous : touchez la carte d’un collègue pour inspecter un de ses tickets' : `${who} choisit chez qui inspecter${G.isAuto(r) ? ' (auto)' : ''}`;
+    sub = `Sprint ${S.round}/${G.CFG.rounds} · revue ${Math.min(n, S.cuts + (S.phase === 'cut' ? 1 : 0))}/${n} · correctifs ${S.fixes}/${n}`;
   } else if (S.phase === 'sprint') {
     t = `Fin du sprint ${S.round} : redistribution des tickets`;
-    sub = `${n - S.fixes} correctif${n - S.fixes > 1 ? 's' : ''} encore à trouver, ${G.CFG.rounds - S.round} sprint${G.CFG.rounds - S.round > 1 ? 's' : ''} restant${G.CFG.rounds - S.round > 1 ? 's' : ''}.`;
+    sub = `Correctifs ${S.fixes}/${n} · ${G.CFG.rounds - S.round} sprint${G.CFG.rounds - S.round > 1 ? 's' : ''} restant${G.CFG.rounds - S.round > 1 ? 's' : ''}`;
   } else {
-    t = S.winner === 'blue' ? 'Victoire de l’équipe Fiabilité' : 'Victoire de l’équipe Chaos';
-    sub = S.why === 'p0' ? 'Le P0 a été inspecté.' : S.why === 'fixes' ? 'Tous les correctifs ont été validés.' : 'Le sprint 4 s’est terminé avant.';
+    cls += S.winner === 'blue' ? ' end-blue' : ' end-red';
+    t = S.winner === 'blue' ? 'Incident résolu : victoire de l’équipe Fiabilité' : 'Incident escaladé : victoire de l’équipe Chaos';
+    sub = S.why === 'p0' ? 'Le P0 a été inspecté.' : S.why === 'fixes' ? 'Tous les correctifs ont été validés.' : 'Le sprint 4 s’est terminé avant tous les correctifs.';
+    const seat = me >= 0 ? S.seats[me] : null;
+    if (seat) sub += ` Vous étiez ${seat.role === 'blue' ? 'Fiabilité' : 'Chaos'} : ${seat.role === S.winner ? 'gagné' : 'perdu'}.`;
   }
-  el.className = 'now' + (mine ? ' me' : '');
-  let h = `<div class="now-main">${who ? avatar(who, G.isAuto(S.seats[S.pliers])) : ''}<div><div class="now-t">${esc(t)}</div><div class="now-s">${esc(sub)}</div></div></div>`;
+  el.className = cls;
+  let h = `<div class="now-main">${who ? avatar(who, G.isAuto(S.seats[S.pliers])) : ''}<div class="now-txt"><div class="now-t">${esc(t)}</div><div class="now-s">${esc(sub)}</div></div><div class="sla" id="sla"></div></div>`;
   const L = S.last;
-  if (L) {
-    h += `<div class="now-last"><span class="lbl">Dernière inspection</span><b>${esc(name(L.by))}</b><span class="arrow">a inspecté le ticket #${esc(L.i)} de</span><b>${esc(name(L.from))}</b><span class="arrow">→</span><span class="res ${L.card}">${esc(G.CARD[L.card])}</span></div>`;
+  if (L && S.phase !== 'lobby') {
+    h += `<div class="now-last">Dernière inspection : <b>${esc(name(L.by))}</b> → ticket de <b>${esc(name(L.from))}</b> <span class="res ${L.card}">${esc(G.CARD[L.card])}</span></div>`;
   }
   el.innerHTML = h;
+  updateSla();
 }
 
+function updateSla() {
+  const el = $('sla');
+  if (!el) return;
+  if (!S || !(S.phase === 'declare' || S.phase === 'cut')) { el.innerHTML = ''; return; }
+  if (S.phase === 'cut' && G.isAuto(S.seats[S.pliers])) { el.innerHTML = '<small>auto</small>'; return; }
+  const rem = Math.max(0, S.deadline - (Date.now() + off));
+  const sec = Math.ceil(rem / 1000);
+  el.className = 'sla' + (rem < 5000 ? ' hot' : rem < 15000 ? ' warn' : '');
+  el.innerHTML = `<b>${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}</b><small>SLA</small>`;
+}
+
+// Mon poste : nom, affectation, composition ; stand-up en ligne quand il faut annoncer.
 function renderMine() {
   const el = $('mine');
-  if (!S) return;
-  if (document.activeElement && document.activeElement.id === 'nameIn') return; // ne pas effacer la saisie
+  if (document.activeElement && document.activeElement.id === 'nameIn') return;
   const seat = me >= 0 ? S.seats[me] : null;
   const nm = myName || defaultName;
-  const sub = seat ? 'Votre poste' : G.inGame(S) ? 'Observateur' : 'Participant';
-  let h = `<div class="mine-h"><div class="who">${avatar(nm)}<div><div><b>${esc(nm)}</b> <button class="link" data-act="rename" type="button">Modifier</button></div><div class="sub">${sub}</div></div></div>${seat && seat.role ? roleBtn(seat) : ''}</div><div class="mine-b">`;
-  if (editing) {
-    h += `<form class="namef" data-form="name"><input id="nameIn" maxlength="24" autocomplete="nickname" placeholder="Votre nom" value="${esc(myName)}" aria-label="Votre nom"><button class="btn" type="submit">Enregistrer</button></form>`;
+  let h = `<div class="me-who">${avatar(nm)}<b>${esc(nm)}</b><button class="link" data-act="rename" type="button">Modifier</button></div>`;
+  if (editing) h += `<form class="namef" data-form="name"><input id="nameIn" maxlength="24" autocomplete="nickname" placeholder="Votre nom" value="${esc(myName)}" aria-label="Votre nom"><button class="btn" type="submit">OK</button></form>`;
+  if (seat && seat.role && S.phase !== 'lobby') {
+    const show = Date.now() < roleUntil || S.phase === 'end';
+    h += show
+      ? `<button class="role ${seat.role}" data-act="role" type="button">Équipe ${seat.role === 'blue' ? 'Fiabilité' : 'Chaos'}</button>`
+      : `<button class="role" data-act="role" type="button">${ICON_LOCK} Mon équipe</button>`;
   }
-  if (S.phase === 'lobby') h += lobbyBody();
-  else if (S.phase === 'end') h += endBody(seat);
-  else if (!seat) h += '<p class="note">Vous suivez cet incident en observateur. Un poste vous sera attribué dès qu’un poste automatique se libère, sinon au prochain incident.</p>';
-  else h += gameBody(seat);
-  h += '</div>';
+  if (seat && G.inGame(S)) {
+    const c = seat.comp || { fix: 0, none: 0, p0: false };
+    h += `<div class="comp">Mes ${seat.hand.length} tickets :${c.fix ? `<span class="chip fix">${plural(c.fix, 'correctif')}</span>` : ''}${c.none ? `<span class="chip none">${c.none} sans impact</span>` : ''}${c.p0 ? '<span class="chip p0">P0</span>' : ''}</div>`;
+    if (S.phase === 'declare' && !seat.decl) h += standup(seat);
+  } else if (!seat && G.inGame(S)) {
+    h += '<span class="note">Observateur : un poste vous sera attribué dès qu’un poste auto se libère.</span>';
+  }
   el.innerHTML = h;
 }
 
-function roleBtn(seat) {
-  if (Date.now() < roleUntil || S.phase === 'end') {
-    return `<button class="role ${seat.role}" data-act="role" type="button">Équipe ${seat.role === 'blue' ? 'Fiabilité' : 'Chaos'}</button>`;
-  }
-  return `<button class="role" data-act="role" type="button">${ICON_LOCK} Affectation · Afficher</button>`;
-}
-
-function lobbyBody() {
-  const k = S.peers.length;
-  const seats = Math.max(G.CFG.minSeats, k);
-  const auto = seats - k;
-  return `<p class="note">${plural(k, 'participant')} connecté${k > 1 ? 's' : ''}. La revue démarre avec ${seats} postes${auto ? `, dont ${auto} tenu${auto > 1 ? 's' : ''} par la réponse automatique` : ''}.</p><p class="hint">Partagez le lien avec « Inviter ». Une personne qui arrive en cours de partie reprend un poste automatique.</p>`;
-}
-
-function endBody(seat) {
-  const blue = S.winner === 'blue';
-  const why = S.why === 'p0' && S.last
-    ? `Le P0 a été inspecté par ${name(S.last.by)} chez ${name(S.last.from)}.`
-    : S.why === 'fixes' ? 'Tous les correctifs ont été validés.' : 'Le sprint 4 s’est terminé avant la validation de tous les correctifs.';
-  const mine = seat ? ` Vous étiez dans l’équipe ${seat.role === 'blue' ? 'Fiabilité' : 'Chaos'} : ${seat.role === S.winner ? 'objectif atteint' : 'objectif manqué'}.` : '';
-  return `<div class="result ${blue ? 'blue' : 'red'}">${blue ? 'Incident résolu — victoire de l’équipe Fiabilité' : 'Incident escaladé — victoire de l’équipe Chaos'}<p>${esc(why + mine)}</p></div>`;
-}
-
-function gameBody(seat) {
-  const c = seat.comp || { fix: 0, none: 0, p0: false };
-  const n = S.seats.length;
-  let h = '';
-  if (Date.now() < roleUntil) {
-    h += `<p class="goal">${seat.role === 'blue'
-      ? `Objectif : faire valider les ${n} correctifs avant la fin du sprint 4, sans faire inspecter le P0.`
-      : 'Objectif : faire inspecter le P0, ou empêcher la validation de tous les correctifs d’ici la fin du sprint 4.'}</p>`;
-  }
-  h += `<div class="comp"><span class="lbl">Mes tickets (${seat.hand.length})</span>${c.fix ? `<span class="chip fix">${plural(c.fix, 'correctif')}</span>` : ''}${c.none ? `<span class="chip none">${c.none} sans impact</span>` : ''}${c.p0 ? '<span class="chip p0">P0</span>' : ''}${!seat.hand.length ? '<span class="muted">aucun</span>' : ''}</div>`;
-  if (S.phase === 'declare' && !seat.decl) h += standup(seat);
-  else if (S.phase === 'declare') h += `<p class="note">Stand-up publié : <b>${esc(G.declText(seat.decl))}</b>. En attente des autres intervenants.</p>`;
-  else if (seat.decl) h += `<p class="note">Votre stand-up : ${esc(G.declText(seat.decl))}.</p>`;
-  if (S.phase === 'cut' && S.pliers === me) {
-    h += '<div class="box"><h3>Vous êtes relecteur</h3><p class="note">Sélectionnez un ticket chez un collègue dans la liste des intervenants, puis validez l’inspection en bas de l’écran.</p></div>';
-  }
-  if (S.phase === 'sprint') h += '<p class="note">Fin du sprint : redistribution des tickets restants…</p>';
-  return h;
-}
-
-// Brouillon du stand-up, pré-rempli avec la vraie composition à chaque nouveau sprint.
 function getDraft(seat) {
   const key = `${S.gameNo}-${S.round}`;
   const c = seat.comp || { fix: 0, p0: false };
@@ -379,37 +285,33 @@ function standup(seat) {
   getDraft(seat);
   const max = h - (draft.p ? 1 : 0);
   let seg = '';
-  for (let k = 0; k <= h; k++) {
-    seg += `<button type="button" data-act="d" data-v="${k}" class="${draft.d === k ? 'on' : ''}" ${k > max ? 'disabled' : ''} aria-pressed="${draft.d === k}">${k}</button>`;
-  }
-  return `<div class="box"><h3>Stand-up du sprint ${S.round}</h3><div><p class="hint" style="margin-bottom:6px">Correctifs annoncés</p><div class="seg" role="group" aria-label="Correctifs annoncés">${seg}</div></div><label class="sw"><input type="checkbox" id="suP" ${draft.p ? 'checked' : ''}> Je signale le P0</label><p class="hint">Pré-rempli avec votre composition réelle : vous pouvez annoncer autre chose.</p></div>`;
+  for (let k = 0; k <= h; k++) seg += `<button type="button" data-act="d" data-v="${k}" class="${draft.d === k ? 'on' : ''}" ${k > max ? 'disabled' : ''} aria-pressed="${draft.d === k}">${k}</button>`;
+  return `<div class="su"><span class="su-l">Correctifs annoncés</span><div class="seg" role="group" aria-label="Correctifs annoncés">${seg}</div><label class="sw"><input type="checkbox" id="suP" ${draft.p ? 'checked' : ''}> P0</label></div>`;
 }
 
+// Intervenants : une carte par poste, en grille qui tient dans l'écran.
 function renderTeam() {
   const el = $('team');
   if (!S) return;
-  const n = S.seats.length;
-  let h;
   if (S.phase === 'lobby') {
-    h = `<div class="card-h"><h2>Intervenants</h2><span class="muted">${Math.max(G.CFG.minSeats, S.peers.length)} postes prévus</span></div>`;
-    const rows = S.peers.map((p) => `<div class="row${p.cid === cid ? ' me' : ''}">${avatar(p.name)}<div><div class="r-top"><b>${esc(p.name)}</b>${p.cid === cid ? '<span class="tag you">vous</span>' : ''}${emoTag(p.cid)}</div><div class="r-sub">${p.pend ? 'Reconnexion…' : 'En ligne'}</div></div></div>`);
-    for (let k = S.peers.length; k < G.CFG.minSeats; k++) {
-      rows.push(`<div class="row">${avatar('Auto', true)}<div><div class="r-top"><b>Poste automatique</b><span class="tag">auto</span></div><div class="r-sub">Tenu par la réponse automatique si personne ne le prend</div></div></div>`);
-    }
-    el.innerHTML = h + `<div class="rows">${rows.join('')}</div>`;
+    const cards = S.peers.map((p) => `<div class="seat${p.cid === cid ? ' me' : ''}"><div class="s-top">${avatar(p.name)}<span class="s-name">${esc(p.name)}</span>${p.cid === cid ? '<span class="tag you">vous</span>' : ''}${emoTag(p.cid)}</div><div class="s-ann">${p.pend ? 'Reconnexion…' : 'En ligne'}</div></div>`);
+    for (let k = S.peers.length; k < G.CFG.minSeats; k++) cards.push(`<div class="seat"><div class="s-top">${avatar('Auto', true)}<span class="s-name">Poste automatique</span><span class="tag">auto</span></div><div class="s-ann">Tenu par un bot si personne ne le prend</div></div>`);
+    setCols(el, cards.length);
+    el.innerHTML = cards.join('');
     return;
   }
-  const autos = S.seats.filter(G.isAuto).length;
-  const wait = S.phase === 'declare' ? S.seats.filter((s) => !s.decl).length : 0;
-  const right = wait ? `${wait} stand-up${wait > 1 ? 's' : ''} en attente` : `${plural(n, 'poste')}${autos ? ` · ${autos} en auto` : ''}`;
-  h = `<div class="card-h"><h2>Intervenants</h2><span class="muted">${right}</span></div>`;
-  if (S.phase === 'cut' && S.pliers === me) {
-    h += '<div class="flash info">Choisissez un ticket à inspecter chez un collègue.</div>';
-  }
-  h += `<div class="rows${S.phase === 'cut' && S.pliers === me ? ' pick' : ''}">${S.seats.map(seatRow).join('')}</div>`;
+  const cards = S.seats.map(seatCard);
   const obs = S.peers.filter((p) => !S.seats.some((s) => s.cid === p.cid));
-  if (obs.length) h += `<div class="obs">Observateurs : ${obs.map((p) => `<span>${esc(p.name)}${emoTag(p.cid)}</span>`).join('')}</div>`;
-  el.innerHTML = h;
+  setCols(el, cards.length);
+  el.innerHTML = cards.join('') + (obs.length ? `<div class="obs">Observateurs : ${obs.map((p) => `${esc(p.name)}${emoTag(p.cid)}`).join(', ')}</div>` : '');
+}
+
+// colonnes : assez pour que toutes les cartes tiennent sans défiler
+function setCols(el, k) {
+  const w = el.clientWidth || window.innerWidth;
+  const maxCols = Math.max(1, Math.min(k, Math.floor(w / 165)));
+  const rows = Math.ceil(k / maxCols);
+  el.style.setProperty('--cols', Math.ceil(k / rows));
 }
 
 function emoTag(c) {
@@ -417,51 +319,42 @@ function emoTag(c) {
   return em && em.until > Date.now() ? ` <span class="emo">${esc(em.e)}</span>` : '';
 }
 
-function seatRow(s, i) {
+function seatCard(s, i) {
   const nm = G.seatName(S, s);
-  const isMe = i === me;
   const open = S.phase === 'end';
+  const recent = Date.now() < flashUntil && S.last;
   const tags = [];
-  if (isMe) tags.push('<span class="tag you">vous</span>');
+  if (i === me) tags.push('<span class="tag you">vous</span>');
   if (!s.cid) tags.push('<span class="tag">auto</span>');
-  else if (s.away != null) tags.push('<span class="tag">absent · auto</span>');
+  else if (s.away != null) tags.push('<span class="tag">absent</span>');
   if (S.pliers === i && !open) tags.push('<span class="tag rel">Relecteur</span>');
   if (open && s.role) tags.push(`<span class="tag ${s.role}">${s.role === 'blue' ? 'Fiabilité' : 'Chaos'}</span>`);
-  let sub = s.decl ? `<span class="lab">Annonce</span> ${esc(G.declText(s.decl))}` : S.phase === 'declare' ? '<span class="lab">Annonce</span> en attente…' : '<span class="lab">Annonce</span> aucune';
-  if (S.phase === 'cut' && S.pliers === i) sub = '<span class="doing">Choisit un ticket…</span> · ' + sub;
   const gaps = G.gapRounds(S, i);
-  if (gaps.includes(S.round)) sub += ' <span class="tag warn">Écart</span>';
-  else if (gaps.length) sub += ` <span class="tag warn">Écart au sprint ${gaps.join(', ')}</span>`;
-  const canPick = S.phase === 'cut' && S.pliers === me && me >= 0 && i !== me;
-  const tix = s.hand.map((x) => {
-    if (open) return `<span class="tk ${x.c}">#${esc(x.i)}</span>`;
-    const on = sel && sel.t === i && sel.tk === x.i;
-    return `<button class="tk${on ? ' on' : ''}" type="button" data-t="${i}" data-tk="${esc(x.i)}" ${canPick ? '' : 'disabled'} aria-label="Ticket ${esc(x.i)} de ${esc(nm)}">${ICON_TK}#${esc(x.i)}</button>`;
-  }).join('');
-  const recent = Date.now() < flashUntil && S.last;
+  let ann = s.decl ? `Annonce : <b>${s.decl.d} ✓</b>${s.decl.p ? ' · <b>P0</b>' : ''}` : S.phase === 'declare' ? 'Annonce en attente…' : 'Pas d’annonce';
+  if (gaps.length) ann += ' <span class="tag warn">Écart</span>';
+  const hidden = open
+    ? s.hand.map((x) => `<span class="rv ${x.c}">${x.c === 'fix' ? '✓' : x.c === 'p0' ? 'P0' : '–'}</span>`).join('')
+    : s.hand.map(() => '<span class="hid"></span>').join('');
   const rev = s.rev.map((x) => {
     const isNew = recent && S.last.from === i && S.last.i === x.i;
-    const txt = x.c === 'fix' ? '✓' : x.c === 'p0' ? 'P0' : '–';
-    return `<span class="rv ${x.c}${isNew ? ' new' : ''}" title="${esc(G.CARD[x.c])} · sprint ${x.r}">${txt}</span>`;
+    return `<span class="rv ${x.c}${isNew ? ' new' : ''}" title="${esc(G.CARD[x.c])}">${x.c === 'fix' ? '✓' : x.c === 'p0' ? 'P0' : '–'}</span>`;
   }).join('');
-  const tixLab = tix ? '<span class="lab">Cachés</span>' : '';
-  const revLab = rev ? '<span class="lab">Inspectés</span>' : '';
-  const cls = `row${isMe ? ' me' : ''}${S.pliers === i && S.phase === 'cut' ? ' active' : ''}${recent && S.last.from === i ? ' target' : ''}`;
-  return `<div class="${cls}">${avatar(nm, G.isAuto(s))}<div><div class="r-top"><b>${esc(nm)}</b>${tags.join('')}${emoTag(s.cid)}</div><div class="r-sub">${sub}</div><div class="r-tix">${tixLab}${tix}${rev ? `${tix ? '<span class="sep"></span>' : ''}${revLab}${rev}` : ''}</div></div></div>`;
+  const pickable = canPick() && i !== me && s.hand.length > 0;
+  let cls = 'seat';
+  if (i === me) cls += ' me';
+  if (S.pliers === i && S.phase === 'cut') cls += ' active';
+  if (recent && S.last.from === i) cls += ' target';
+  if (pickable) cls += sel === i ? ' sel' : ' pick';
+  const body = `<div class="s-top">${avatar(nm, G.isAuto(s))}<span class="s-name">${esc(nm)}</span>${tags.join('')}${emoTag(s.cid)}</div><div class="s-ann">${ann}</div><div class="s-tix" title="Tickets cachés, puis tickets inspectés">${hidden}${rev ? `<span class="vsep"></span>${rev}` : ''}</div>`;
+  return pickable
+    ? `<button type="button" class="${cls}" data-pick="${i}" aria-label="Inspecter un ticket de ${esc(nm)}">${body}</button>`
+    : `<div class="${cls}">${body}</div>`;
 }
 
 function renderJournal() {
-  const el = $('journal');
-  if (!S) return;
   const items = S.log.slice().reverse();
-  const shown = logAll ? items : items.slice(0, 8);
-  const li = shown.map((l) => `<li class="k-${esc(l.k)}"><time>${hhmm(l.at - off)}</time><span class="d"></span><span>${esc(l.text)}</span></li>`).join('')
+  $('log').innerHTML = items.map((l) => `<li class="k-${esc(l.k)}"><time>${hhmm(l.at - off)}</time><span class="d"></span><span>${esc(l.text)}</span></li>`).join('')
     || '<li><time></time><span class="d"></span><span class="muted">Aucune activité pour le moment.</span></li>';
-  const more = items.length > 8 ? `<button class="more" data-act="log" type="button">${logAll ? 'Réduire' : `Afficher tout (${items.length})`}</button>` : '';
-  el.innerHTML = `<div class="card-h"><h2>Journal d’activité</h2><span class="muted">INC-${S.inc}</span></div><ol class="log">${li}</ol>${more}`;
-}
-
-function renderFoot() {
   $('foot').innerHTML = `<span>Salle #${esc(room)}</span><button class="link" data-act="newroom" type="button">Créer une salle privée</button>`;
 }
 
@@ -473,15 +366,21 @@ function cta() {
   if (!seat) return null;
   if (S.phase === 'declare' && !seat.decl) {
     const d = getDraft(seat);
-    return { label: `Publier le stand-up : ${plural(d.d, 'correctif')}${d.p ? ' + P0' : ''}`, run: () => net.act({ a: 'declare', d: d.d, p: d.p }) };
+    return { label: `Publier : ${plural(d.d, 'correctif')}${d.p ? ' + P0' : ''}`, run: () => net.act({ a: 'declare', d: d.d, p: d.p }) };
   }
-  if (S.phase === 'cut' && S.pliers === me) {
+  if (canPick()) {
     if (validSel()) {
-      const t = sel.t;
-      const tk = sel.tk;
-      return { label: `Inspecter #${tk} · ${name(t)}`, run: () => { net.act({ a: 'cut', target: t, tk }); sel = null; } };
+      const t = sel;
+      return {
+        label: `Inspecter un ticket de ${name(t)}`,
+        run: () => {
+          const h = S.seats[t].hand;
+          net.act({ a: 'cut', target: t, tk: h[Math.floor(Math.random() * h.length)].i });
+          sel = null;
+        },
+      };
     }
-    return { label: 'Sélectionnez un ticket chez un collègue', disabled: true };
+    return { label: 'Touchez la carte d’un collègue', disabled: true };
   }
   return null;
 }
@@ -489,10 +388,7 @@ function cta() {
 function renderBar() {
   const b = $('cta');
   const c = cta();
-  if (!c) {
-    b.hidden = true;
-    return;
-  }
+  if (!c) { b.hidden = true; return; }
   b.hidden = false;
   b.textContent = c.label;
   b.disabled = !!c.disabled || (Date.now() < busyUntil && c.label === busyLabel);
@@ -509,12 +405,21 @@ function notify() {
   lastNeed = key;
 }
 
+function renderJoin() {
+  $('now').innerHTML = '<div class="now-main"><div class="now-txt"><div class="now-t">Rejoindre la revue</div><div class="now-s">Indiquez le nom affiché aux autres intervenants.</div></div></div>';
+  $('mine').innerHTML = '<form class="namef" data-form="join"><input id="joinIn" maxlength="24" autocomplete="nickname" placeholder="Votre nom" aria-label="Votre nom"><button class="btn primary" type="submit">Rejoindre</button></form>';
+  $('team').innerHTML = '';
+  $('log').innerHTML = '<li><time></time><span class="d"></span><span class="muted">Disponible après connexion.</span></li>';
+}
+
 // ---------- interactions ----------
 const reacts = $('reacts');
-reacts.innerHTML = G.EMOJIS.map((e) => `<button class="re" type="button" data-emo="${e}" aria-label="Réagir ${e}">${e}</button>`).join('');
+reacts.innerHTML = G.EMOJIS.map((e) => `<button class="re" type="button" data-emo="${e}" aria-label="Réagir ${e}">${e}</button>`).join('') + '<button class="re more" type="button" data-more aria-label="Réactions">🙂</button>';
 let emoAt = 0;
 reacts.addEventListener('click', (e) => {
+  if (e.target.closest('[data-more]')) { reacts.classList.toggle('open'); return; }
   const b = e.target.closest('[data-emo]');
+  reacts.classList.remove('open');
   if (!b || !net) return;
   if (Date.now() - emoAt < 1100) return;
   emoAt = Date.now();
@@ -532,11 +437,15 @@ $('cta').addEventListener('click', () => {
 });
 
 document.addEventListener('click', (e) => {
-  const tk = e.target.closest('[data-tk]');
-  if (tk && !tk.disabled) {
-    const t = Number(tk.dataset.t);
-    const id = tk.dataset.tk;
-    sel = sel && sel.t === t && sel.tk === id ? null : { t, tk: id };
+  if (e.target.closest('[data-close]')) {
+    $('side').classList.remove('open');
+    $('rules').hidden = true;
+    return;
+  }
+  const pk = e.target.closest('[data-pick]');
+  if (pk) {
+    const t = Number(pk.dataset.pick);
+    sel = sel === t ? null : t;
     renderTeam();
     renderBar();
     return;
@@ -555,14 +464,14 @@ document.addEventListener('click', (e) => {
     draft.d = Number(b.dataset.v);
     renderMine();
     renderBar();
-  } else if (a === 'log') {
-    logAll = !logAll;
-    renderJournal();
   } else if (a === 'newroom') {
     location.hash = rid(6);
     location.reload();
   }
 });
+$('openLog').addEventListener('click', () => $('side').classList.add('open'));
+$('openRules').addEventListener('click', () => { $('rules').hidden = false; });
+$('rules').addEventListener('click', (e) => { if (e.target.id === 'rules') $('rules').hidden = true; });
 
 document.addEventListener('change', (e) => {
   if (e.target.id === 'suP' && draft) {
@@ -579,10 +488,8 @@ document.addEventListener('submit', (e) => {
     store.set(nameKey, myName);
     joined = true;
     joinAt = Date.now();
-    editing = false;
     $('joinIn').blur();
-    $('mine').innerHTML = '<div class="skel">Connexion à la salle…</div>';
-    $('meta').innerHTML = '<span class="pill">Connexion à la salle…</span>';
+    $('mine').innerHTML = '<span class="skel">Connexion à la salle…</span>';
     boot();
     return;
   }
@@ -612,6 +519,7 @@ $('invite').addEventListener('click', async () => {
 
 $('ovB').addEventListener('click', () => location.reload());
 addEventListener('hashchange', () => location.reload());
+addEventListener('resize', () => { if (S) renderTeam(); });
 
 const vis = () => joined && net?.setVisible(document.visibilityState === 'visible');
 document.addEventListener('visibilitychange', vis);
@@ -622,20 +530,16 @@ addEventListener('pagehide', (e) => {
 });
 addEventListener('pageshow', vis);
 
-// barre d'action fixe : réserver sa hauteur en bas de page
-new ResizeObserver(() => { document.body.style.paddingBottom = `${$('ab').offsetHeight + 12}px`; }).observe($('ab'));
-
-// horloge de l'interface : SLA, rôle affiché temporairement
 setInterval(() => {
   updateSla();
-  if (joined && !S && joinAt && Date.now() - joinAt > 15000 && !$('stuck')) {
-    $('mine').innerHTML = '<div class="skel" id="stuck"><b>Connexion impossible pour l’instant.</b><br>La liaison directe entre appareils semble bloquée par ce réseau (Wi-Fi d’entreprise, VPN, navigateur restreint). La page réessaie toute seule ; sinon, passez en 4G/5G ou sur un autre réseau.<br><small id="errd"></small></div>';
-  }
-  if ($('errd') && window.__rincErr) $('errd').textContent = 'Détail technique : ' + window.__rincErr;
   if (roleUntil && Date.now() > roleUntil) {
     roleUntil = 0;
     renderMine();
   }
+  if (joined && !S && joinAt && Date.now() - joinAt > 15000 && !$('stuck')) {
+    $('mine').innerHTML = '<span class="note" id="stuck"><b>Connexion impossible pour l’instant.</b> La page réessaie toute seule ; sinon, essayez un autre réseau (4G/5G). <small id="errd"></small></span>';
+  }
+  if ($('errd') && window.__rincErr) $('errd').textContent = 'Détail : ' + window.__rincErr;
 }, 250);
 
 async function boot() {
