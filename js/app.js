@@ -1,7 +1,7 @@
 // Interface « revue d'incidents » : rendu de l'état reçu de l'hôte et saisie des actions.
-import { Net, rid } from './net.js';
-import { makeAblyPeer } from './ably-peer.js';
-import * as G from './game.js';
+import { Net, rid } from './net.js?v=7';
+import { makeAblyPeer } from './ably-peer.js?v=7';
+import * as G from './game.js?v=7';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -88,7 +88,7 @@ let net = null;
 async function makeNet() {
   const opts = { room, cid, name: myName || defaultName, onState, onEmo, onStatus, debug: qs.has('debug') ? (...a) => console.debug(...a) : null };
   if (window.ABLY_KEY && !qs.has('p2p')) {
-    if (!window.AblyPubSub && !(await loadScript('vendor/ably-device.min.js'))) return null;
+    if (!window.AblyPubSub && !(await loadScript('vendor/ably-device.min.js?v=7'))) return null;
     const Peer = makeAblyPeer({ Ably: window.AblyPubSub, key: window.ABLY_KEY, room, clientId: cid });
     // battements plus espacés : chaque message compte dans le quota gratuit
     return new Net({ ...opts, Peer, timing: { hb: 4000, chb: 4000, lost: 13000, peerLost: 15000, connTO: 7000, claim: 8000, grace: 16000 } });
