@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Revue d’incidents — Plateforme Run</title>
+<meta name="description" content="Suivi des incidents et revue des correctifs de l’équipe Plateforme.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151b22" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232453c9'/%3E%3Cpath d='M6 17h5l3-7 4 13 3-6h5' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 32 32"><path d="M4 17h6l3-8 5 15 3-7h7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    <div>
+      <div class="ws">Plateforme · Équipe Run</div>
+      <div class="crumb">Incidents / <span id="crumb">INC-…</span></div>
+    </div>
+  </div>
+  <div class="top-r">
+    <span class="conn" id="conn"><i></i><span>Connexion…</span></span>
+    <div class="presence" id="presence" aria-label="Personnes en ligne"></div>
+    <button class="btn sm" id="invite" type="button">Inviter</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="head">
+    <h1 id="title">Revue d’incidents</h1>
+    <div class="meta" id="meta"><span class="pill">Connexion à la salle…</span></div>
+  </section>
+
+  <section class="kpis" id="kpis" aria-label="Indicateurs">
+    <div class="kpi"><div class="k-l">Correctifs validés</div><div class="k-v" id="kFix">–</div><div class="bar"><i id="kFixB"></i></div></div>
+    <div class="kpi"><div class="k-l">Sprint</div><div class="k-v" id="kSprint">–</div><div class="steps" id="kSteps"><i></i><i></i><i></i><i></i></div></div>
+    <div class="kpi"><div class="k-l">Revues restantes</div><div class="k-v" id="kCuts">–</div><div class="bar"><i id="kCutsB"></i></div></div>
+    <div class="kpi"><div class="k-l" id="kSlaL">SLA</div><div class="k-v" id="kSla">–</div><div class="bar sla" id="kSlaBar"><i id="kSlaB"></i></div></div>
+  </section>
+
+  <div class="grid">
+    <div>
+      <section class="card" id="mine" aria-label="Mon poste"><div class="skel">Connexion à la salle…</div></section>
+      <section class="card" id="team" aria-label="Intervenants"></section>
+    </div>
+    <aside>
+      <section class="card" id="journal" aria-label="Journal d’activité"></section>
+      <details class="card rules" id="rules">
+        <summary>Procédure de revue</summary>
+        <ol>
+          <li><b>Affectation confidentielle.</b> Chaque intervenant est dans l’équipe <b>Fiabilité</b> ou dans l’équipe <b>Chaos</b> (environ un tiers). Personne ne connaît l’affectation des autres.</li>
+          <li><b>Le lot de tickets</b> contient autant de correctifs que d’intervenants, un <b>P0</b> et des tickets sans impact. Vous connaissez la composition de vos tickets, pas leur ordre.</li>
+          <li><b>Stand-up.</b> En début de sprint, chacun annonce combien de correctifs il détient et s’il a le P0. On a le droit de mentir.</li>
+          <li><b>Revue.</b> Le relecteur inspecte un ticket chez un collègue, qui devient relecteur à son tour. Autant de revues par sprint que d’intervenants, puis les tickets restants sont redistribués (5, 4, 3 puis 2 par personne).</li>
+          <li><b>Clôture.</b> Fiabilité gagne dès que tous les correctifs sont validés. Chaos gagne si le P0 est inspecté, ou si le sprint 4 se termine avant.</li>
+          <li><b>SLA d’une minute</b> par action : passé ce délai, la réponse automatique joue à votre place. Les postes « auto » sont tenus par des bots ; un arrivant reprend un poste auto, un départ laisse le sien à la réponse automatique.</li>
+          <li><b>Écart</b> signale un intervenant dont les tickets inspectés contredisent son stand-up.</li>
+        </ol>
+      </details>
+      <div class="foot" id="foot"></div>
+    </aside>
+  </div>
+</main>
+
+<div class="ab" id="ab">
+  <div class="ab-in">
+    <button class="btn primary" id="cta" type="button" hidden></button>
+    <div class="reacts" id="reacts" aria-label="Réactions"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<div class="overlay" id="overlay" hidden><div><h2 id="ovT"></h2><p class="note" id="ovP"></p><button class="btn primary" id="ovB" type="button">Reprendre ici</button></div></div>
+
+<script src="vendor/peerjs.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
