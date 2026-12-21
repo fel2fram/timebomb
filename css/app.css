@@ -250,3 +250,26 @@ h2 { font-size: 15px; margin: 0; font-weight: 650; }
 .overlay[hidden] { display: none; }
 .overlay div { max-width: 380px; display: grid; gap: 12px; justify-items: center; }
 .skel { padding: 18px 14px; color: var(--muted); font-size: 14px; }
+
+/* bandeau « maintenant » : qui doit agir, et la dernière action */
+.now { border-radius: 12px; margin-bottom: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--panel); box-shadow: var(--shadow); }
+.now[hidden] { display: none; }
+.now-main { display: flex; align-items: center; gap: 12px; padding: 14px; }
+.now-main .av { width: 40px; height: 40px; font-size: 14px; }
+.now-t { font-size: 16px; font-weight: 650; line-height: 1.3; }
+.now-s { font-size: 13.5px; color: var(--muted); margin-top: 2px; }
+.now.me { border-color: var(--blue); }
+.now.me .now-main { background: var(--blue-s); }
+.now.me .now-t { color: var(--blue); }
+.now-last { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 13.5px; }
+.now-last .lbl { color: var(--faint); font-size: 12.5px; width: 100%; }
+.now-last b { font-weight: 650; }
+.now-last .arrow { color: var(--faint); }
+.now-last .res { padding: 2px 8px; border-radius: 6px; font-weight: 650; font-size: 12.5px; }
+.res.fix { background: var(--green-s); color: var(--green); }
+.res.none { background: var(--soft); color: var(--muted); }
+.res.p0 { background: var(--red); color: #fff; }
+.row.active { background: var(--amber-s); box-shadow: inset 4px 0 0 var(--amber); }
+.row.target { box-shadow: inset 4px 0 0 var(--green); }
+.lab { font-size: 11.5px; color: var(--faint); font-weight: 600; margin-right: 2px; }
+.doing { font-size: 12px; font-weight: 650; color: var(--amber); }

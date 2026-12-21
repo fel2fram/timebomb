@@ -1,7 +1,7 @@
 // Interface « revue d'incidents » : rendu de l'état reçu de l'hôte et saisie des actions.
-import { Net, rid } from './net.js?v=7';
-import { makeAblyPeer } from './ably-peer.js?v=7';
-import * as G from './game.js?v=7';
+import { Net, rid } from './net.js?v=8';
+import { makeAblyPeer } from './ably-peer.js?v=8';
+import * as G from './game.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -88,7 +88,7 @@ let net = null;
 async function makeNet() {
   const opts = { room, cid, name: myName || defaultName, onState, onEmo, onStatus, debug: qs.has('debug') ? (...a) => console.debug(...a) : null };
   if (window.ABLY_KEY && !qs.has('p2p')) {
-    if (!window.AblyPubSub && !(await loadScript('vendor/ably-device.min.js?v=7'))) return null;
+    if (!window.AblyPubSub && !(await loadScript('vendor/ably-device.min.js?v=8'))) return null;
     const Peer = makeAblyPeer({ Ably: window.AblyPubSub, key: window.ABLY_KEY, room, clientId: cid });
     // battements plus espacés : chaque message compte dans le quota gratuit
     return new Net({ ...opts, Peer, timing: { hb: 4000, chb: 4000, lost: 13000, peerLost: 15000, connTO: 7000, claim: 8000, grace: 16000 } });
@@ -167,6 +167,7 @@ function render() {
   if (!S) return;
   renderHead();
   renderKpis();
+  renderNow();
   renderMine();
   renderTeam();
   renderJournal();
@@ -261,6 +262,44 @@ function renderJoin() {
   $('team').innerHTML = '';
   $('journal').innerHTML = '<div class="card-h"><h2>Journal d’activité</h2></div><ol class="log"><li><time></time><span class="d"></span><span class="muted">Disponible après connexion.</span></li></ol>';
   $('meta').innerHTML = '<span class="pill">Identification</span>';
+}
+
+// Une phrase : qui doit agir maintenant. Puis la dernière inspection, décomposée.
+function renderNow() {
+  const el = $('now');
+  if (!S || S.phase === 'lobby') { el.hidden = true; return; }
+  el.hidden = false;
+  const n = S.seats.length;
+  let who = null;
+  let t;
+  let sub = '';
+  let mine = false;
+  if (S.phase === 'declare') {
+    const wait = S.seats.filter((s) => !s.decl);
+    mine = me >= 0 && !S.seats[me].decl;
+    t = mine ? 'À vous : publiez votre stand-up' : 'Stand-up : chacun annonce ses tickets';
+    sub = `En attente de ${wait.map((s) => G.seatName(S, s)).join(', ') || 'personne'}. Ensuite, ${G.seatName(S, S.seats[S.pliers])} ouvrira la revue.`;
+  } else if (S.phase === 'cut' || S.phase === 'reveal') {
+    const r = S.seats[S.pliers];
+    who = G.seatName(S, r);
+    mine = S.phase === 'cut' && S.pliers === me;
+    if (S.phase === 'reveal') t = `${who} devient relecteur`;
+    else t = mine ? 'À vous : choisissez un ticket chez un collègue' : `${who} choisit un ticket à inspecter${G.isAuto(r) ? ' (réponse auto)' : ''}`;
+    sub = `Revue ${Math.min(n, S.cuts + (S.phase === 'cut' ? 1 : 0))} sur ${n} du sprint ${S.round} · ${S.fixes}/${n} correctifs validés`;
+  } else if (S.phase === 'sprint') {
+    t = `Fin du sprint ${S.round} : redistribution des tickets`;
+    sub = `${n - S.fixes} correctif${n - S.fixes > 1 ? 's' : ''} encore à trouver, ${G.CFG.rounds - S.round} sprint${G.CFG.rounds - S.round > 1 ? 's' : ''} restant${G.CFG.rounds - S.round > 1 ? 's' : ''}.`;
+  } else {
+    t = S.winner === 'blue' ? 'Victoire de l’équipe Fiabilité' : 'Victoire de l’équipe Chaos';
+    sub = S.why === 'p0' ? 'Le P0 a été inspecté.' : S.why === 'fixes' ? 'Tous les correctifs ont été validés.' : 'Le sprint 4 s’est terminé avant.';
+  }
+  el.className = 'now' + (mine ? ' me' : '');
+  let h = `<div class="now-main">${who ? avatar(who, G.isAuto(S.seats[S.pliers])) : ''}<div><div class="now-t">${esc(t)}</div><div class="now-s">${esc(sub)}</div></div></div>`;
+  const L = S.last;
+  if (L) {
+    h += `<div class="now-last"><span class="lbl">Dernière inspection</span><b>${esc(name(L.by))}</b><span class="arrow">a inspecté le ticket #${esc(L.i)} de</span><b>${esc(name(L.from))}</b><span class="arrow">→</span><span class="res ${L.card}">${esc(G.CARD[L.card])}</span></div>`;
+  }
+  el.innerHTML = h;
 }
 
 function renderMine() {
@@ -364,11 +403,7 @@ function renderTeam() {
   const wait = S.phase === 'declare' ? S.seats.filter((s) => !s.decl).length : 0;
   const right = wait ? `${wait} stand-up${wait > 1 ? 's' : ''} en attente` : `${plural(n, 'poste')}${autos ? ` · ${autos} en auto` : ''}`;
   h = `<div class="card-h"><h2>Intervenants</h2><span class="muted">${right}</span></div>`;
-  if (flash && Date.now() < flashUntil) {
-    h += `<div class="flash ${flash.card}">${esc(name(flash.by))} a inspecté le ticket #${esc(flash.i)} de ${esc(name(flash.from))} : ${esc(G.CARD[flash.card])}</div>`;
-  } else if (S.phase === 'sprint') {
-    h += `<div class="flash info">Fin du sprint ${S.round} — redistribution des tickets…</div>`;
-  } else if (S.phase === 'cut' && S.pliers === me) {
+  if (S.phase === 'cut' && S.pliers === me) {
     h += '<div class="flash info">Choisissez un ticket à inspecter chez un collègue.</div>';
   }
   h += `<div class="rows${S.phase === 'cut' && S.pliers === me ? ' pick' : ''}">${S.seats.map(seatRow).join('')}</div>`;
@@ -392,7 +427,8 @@ function seatRow(s, i) {
   else if (s.away != null) tags.push('<span class="tag">absent · auto</span>');
   if (S.pliers === i && !open) tags.push('<span class="tag rel">Relecteur</span>');
   if (open && s.role) tags.push(`<span class="tag ${s.role}">${s.role === 'blue' ? 'Fiabilité' : 'Chaos'}</span>`);
-  let sub = s.decl ? `Stand-up : ${esc(G.declText(s.decl))}` : S.phase === 'declare' ? 'Stand-up en attente…' : 'Pas de stand-up';
+  let sub = s.decl ? `<span class="lab">Annonce</span> ${esc(G.declText(s.decl))}` : S.phase === 'declare' ? '<span class="lab">Annonce</span> en attente…' : '<span class="lab">Annonce</span> aucune';
+  if (S.phase === 'cut' && S.pliers === i) sub = '<span class="doing">Choisit un ticket…</span> · ' + sub;
   const gaps = G.gapRounds(S, i);
   if (gaps.includes(S.round)) sub += ' <span class="tag warn">Écart</span>';
   else if (gaps.length) sub += ` <span class="tag warn">Écart au sprint ${gaps.join(', ')}</span>`;
@@ -408,8 +444,10 @@ function seatRow(s, i) {
     const txt = x.c === 'fix' ? '✓' : x.c === 'p0' ? 'P0' : '–';
     return `<span class="rv ${x.c}${isNew ? ' new' : ''}" title="${esc(G.CARD[x.c])} · sprint ${x.r}">${txt}</span>`;
   }).join('');
-  const cls = `row${isMe ? ' me' : ''}${S.pliers === i && S.phase === 'cut' ? ' active' : ''}`;
-  return `<div class="${cls}">${avatar(nm, G.isAuto(s))}<div><div class="r-top"><b>${esc(nm)}</b>${tags.join('')}${emoTag(s.cid)}</div><div class="r-sub">${sub}</div><div class="r-tix">${tix}${rev ? `${tix ? '<span class="sep"></span>' : ''}${rev}` : ''}</div></div></div>`;
+  const tixLab = tix ? '<span class="lab">Cachés</span>' : '';
+  const revLab = rev ? '<span class="lab">Inspectés</span>' : '';
+  const cls = `row${isMe ? ' me' : ''}${S.pliers === i && S.phase === 'cut' ? ' active' : ''}${recent && S.last.from === i ? ' target' : ''}`;
+  return `<div class="${cls}">${avatar(nm, G.isAuto(s))}<div><div class="r-top"><b>${esc(nm)}</b>${tags.join('')}${emoTag(s.cid)}</div><div class="r-sub">${sub}</div><div class="r-tix">${tixLab}${tix}${rev ? `${tix ? '<span class="sep"></span>' : ''}${revLab}${rev}` : ''}</div></div></div>`;
 }
 
 function renderJournal() {

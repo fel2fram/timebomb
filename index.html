@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=7">
+<link rel="stylesheet" href="css/app.css?v=8">
 </head>
 <body>
 <header class="top">
@@ -45,6 +45,7 @@
 
   <div class="grid">
     <div>
+      <section class="now" id="now" aria-live="polite" hidden></section>
       <section class="card" id="mine" aria-label="Mon poste"><div class="skel">Connexion à la salle…</div></section>
       <section class="card" id="team" aria-label="Intervenants"></section>
     </div>
@@ -77,7 +78,7 @@
 <div class="overlay" id="overlay" hidden><div><h2 id="ovT"></h2><p class="note" id="ovP"></p><button class="btn primary" id="ovB" type="button">Reprendre ici</button></div></div>
 
 <script src="vendor/peerjs.min.js"></script>
-<script src="config.js?v=7"></script>
-<script type="module" src="js/app.js?v=7"></script>
+<script src="config.js?v=8"></script>
+<script type="module" src="js/app.js?v=8"></script>
 </body>
 </html>
