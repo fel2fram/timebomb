@@ -1,7 +1,7 @@
 // Affichage : le décor passe par WebGL (une seule planche de dessins), les textes et étincelles par un canvas 2D posé dessus.
-import { HW, HH, HS, SC, sprites, spriteOf } from './art.js?v=1';
-import { N, NN, KD, Z, NIGHT, TERM } from './data.js?v=1';
-import { at, inMap, inLim, ROAD, season, around } from './sim.js?v=1';
+import { HW, HH, HS, SC, sprites, spriteOf } from './art.js?v=2';
+import { N, NN, KD, Z, NIGHT, TERM } from './data.js?v=2';
+import { at, inMap, inLim, ROAD, season, around } from './sim.js?v=2';
 export const COL = ['#e5483c', '#7c52d6', '#12a096', '#f08c1e', '#3f7be0', '#c9a227'], RGB = COL.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))), GOLD = [226, 178, 52];
 export const cam = { x: 0, y: 0, z: .8, tx: null, ty: 0, tz: 0, k: 0, vx: 0, vy: 0, sh: 0 };
 let gl, prog, U = {}, tex, S, UV = new Map(), cv, oc, o2, W = 1, H = 1, dpr = 1, vbS, vbD, ib, nS = 0, dirty = true, lastB = 0, ramp = new Int8Array(NN), time = 0, lost = false, atlas = null;

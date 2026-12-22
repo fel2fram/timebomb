@@ -1,6 +1,6 @@
 // Mitoyens : le moteur. Une ville commune, des portefeuilles séparés : chaque bâtiment ne paie que celui qui l'a créé.
 // L'hôte fait tourner step() ; tout le monde peut recalculer derive() pour l'affichage.
-import { N, NN, BEAT, MONTH, TERM, NIGHT, Z, NEED, CITY, KD, SRV, GOAL, LIM, INF, JOBS, CARDS, CITIES, LVN } from './data.js?v=1';
+import { N, NN, BEAT, MONTH, TERM, NIGHT, Z, NEED, CITY, KD, SRV, GOAL, LIM, INF, JOBS, CARDS, CITIES, LVN } from './data.js?v=2';
 export const at = (x, y) => y * N + x, inMap = (x, y) => x >= 0 && y >= 0 && x < N && y < N, cl = (v, a, b) => v < a ? a : v > b ? b : v;
 export const ROAD = 4, RUB = 5; // couverture d'une case : 0 rien, 1-3 arbres, 4 route, 5 gravats
 export const rnd = G => { let t = G.rs = (G.rs + 0x6D2B79F5) | 0; t = Math.imul(t ^ t >>> 15, 1 | t); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -64,8 +64,9 @@ function drop(G, b, rub) { for (let j = 0; j < b.w; j++) for (let i = 0; i < b.w
 const inLim = (G, x, y) => x >= G.cx - G.lim && x < G.cx + G.lim && y >= G.cy - G.lim && y < G.cy + G.lim;
 export { inLim };
 export function shore(G, x, y, w) { for (let j = -1; j <= w; j++) for (let i = -1; i <= w; i++) { const X = x + i, Y = y + j; if (inMap(X, Y) && !G.h[at(X, Y)]) return true; } return false; }
-// ses propres petits bâtiments peuvent être remplacés par un équipement
-export const under = (G, o, k, x, y) => { const L = [], w = KD[k].w; for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const b = inMap(x + i, y + j) && G.B.get(G.b[at(x + i, y + j)]); if (b && b.o === o && b.w === 1 && (Z[b.k] || b.k === 'sq') && !b.g && !(b.f > 0) && !L.includes(b)) L.push(b); } return L; };
+// ses propres petits bâtiments peuvent laisser la place à un équipement ou à une rue
+export const small = (o, b) => !!b && b.o === o && b.w === 1 && !!(Z[b.k] || b.k === 'sq') && !b.g && !(b.f > 0);
+export const under = (G, o, k, x, y) => { const L = [], w = KD[k].w; for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const b = inMap(x + i, y + j) && G.B.get(G.b[at(x + i, y + j)]); if (small(o, b)) L.push(b); } return L; };
 // '' si on peut poser, sinon la raison ; over : remplacer ses propres bâtiments est permis
 export function can(G, o, k, x, y, over) {
   const d = KD[k], p = G.P[o]; if (!d || !d.w) return 'Impossible'; if (d.lv > G.lv) return 'Pas encore débloqué'; if (d.g === 'X' && !(p.perm[k] > 0)) return 'Il te faut le permis'; if (d.g === 'W' && [...G.B.values()].some(b => b.k === k)) return 'Il existe déjà';
@@ -194,6 +195,19 @@ function missions(G) {
   G.dark = G.short > 1 ? (G.dark || 0) + 1 : 0; if (G.dark > 12 && G.P.length && !G.P.some(p => p.msn?.k === 'pow')) { G.dark = 0; const o = G.P.map((p, i) => [p.cash - (p.on || p.bot ? 0 : 1e9), i]).sort((a, b) => b[0] - a[0])[0][1]; mission(G, o, 'pow'); }
   G.P.forEach((p, o) => { const m = p.msn; if (!m) return; if (m.k === 'mit') { const h = cl(p.mitn - m.b0, 0, m.n); if (h !== m.h) { m.h = h; G.dp.add(o); } } if (m.h >= m.n) { const s = (G.t - m.t) / 8; p.cash += m.r; p.st.earn += m.r; p.st.msn++; p.mn++; p.str++; p.sk = cl(p.sk + (s < 30 ? .05 : s > 100 ? -.05 : .01), 0, 1); ev(G, 'msn', o, m.r, p.str); mission(G, o); } }); }
 
+// ---------- conseil : ce qui débloquerait le plus la ville quand l'argent d'un joueur dort ----------
+const vary = (G, ...L) => L[(G.t / 280 | 0) % L.length], LACK = { fire: 'de caserne', school: 'd’école', police: 'de commissariat', bus: 'de métro', hosp: 'd’hôpital' };
+export function advice(G, o) {
+  const p = G.P[o], F = G.F, D = G.dem; if (!p || !F || p.cash < Math.max(60, price(G, o, 'R') * 7)) return null;
+  if (G.cap - G.use < Math.max(6, G.use * .04)) { const k = ['nuke', 'sun', 'coal', 'wind'].find(k => KD[k].lv <= G.lv && price(G, o, k) <= p.cash); if (k) return { k: 'E', s: k, t: vary(G, 'Le courant va manquer. Ajoute une centrale et tout repart.', 'Les ampoules faiblissent : il faut une centrale de plus.') }; }
+  let free = 0, idle = 0, hab = 0, up = 0; const ok = {}; for (let y = Math.max(0, G.cy - G.lim); y < Math.min(N, G.cy + G.lim); y++) for (let x = Math.max(0, G.cx - G.lim); x < Math.min(N, G.cx + G.lim); x++) { const i = at(x, y); if (G.h[i] && !G.b[i] && G.r[i] !== ROAD && F.acc[i] < 999) free++; }
+  const k = ['R', 'C', 'I'].sort((a, b) => D[b] - D[a])[0]; for (const b of G.B.values()) { if (b.k === k && !b.l) idle++; if (b.k === 'R' && b.l) { const h = Z.R.pop[b.l]; hab += h; for (const s of SRV) if (F.srv[s][at(b.x, b.y)]) ok[s] = (ok[s] || 0) + h; } if (b.o === o && Z[b.k] && b.l && b.mx > b.l && !upWhy(G, b) && upCost(G, o, b) < p.cash * .4) up++; }
+  if (D[k] > .3 && idle < 6) return free < 8 ? { k: 'road', t: vary(G, 'Plus de place au bord des routes. Trace une nouvelle rue, quitte à traverser tes maisons.', 'Pour t’étendre, il faut une rue. Elle peut couper à travers tes propres maisons.') } : { k, t: { R: vary(G, 'Des familles cherchent un toit, et tu as de quoi bâtir.', 'La file d’attente pour un logement fait le tour de la mairie.', 'Ton argent dort. Des logements le feraient travailler.'), C: vary(G, 'Les habitants réclament des commerces, et tu as de quoi bâtir.', 'Il faut traverser la ville pour une baguette : pose des commerces.'), I: vary(G, 'Il manque des emplois. Pose des usines, à l’écart des logements.', 'Tout le monde cherche du travail : la ville veut des usines.') }[k] };
+  if (up > 2) return { k: 'up', t: `${up} de tes bâtiments peuvent grandir tout de suite avec Agrandir.` };
+  const m = SRV.filter(s => KD[s].lv <= G.lv && price(G, o, s) < p.cash * .7 && (ok[s] || 0) < hab * .75).sort((a, b) => (ok[a] || 0) - (ok[b] || 0))[0]; if (m && hab > 60) return { k: 'S', s: m, t: `${Math.round(100 - 100 * (ok[m] || 0) / hab)} % des habitants n’ont pas ${LACK[m]} près de chez eux.` };
+  return { k: 'P', s: 'sq', t: vary(G, 'Un parc près de tes immeubles les aiderait à monter.', 'Un peu de verdure au pied de tes immeubles, et les loyers montent.') };
+}
+
 // ---------- mandats : une promesse, un vote, une récompense ----------
 export const cur = (G, k) => { if (k === 'pop') return G.pop; if (k === 'job') return G.jc + G.ji; if (k === 'sat') return Math.round(G.sat); if (k === 'inc') return Math.round(G.P.reduce((s, p) => s + p.inc, 0)); if (k === 'mit') return G.P.reduce((s, p) => s + (p.mitn || 0), 0); let n = 0; for (const b of G.B.values()) if (Z[b.k] && b.l >= 3) n += b.w > 1 ? 4 : 1; return n; };
 export const prog = (G, r = G.term?.pr) => !r ? 0 : r.k === 'sat' ? cur(G, 'sat') / r.b : cl((cur(G, r.k) - r.a) / Math.max(1, r.b - r.a), 0, 9);
@@ -207,10 +221,11 @@ function startTerm(G) {
   if (n === 1) T.pr = { k: 'pop', a: 0, b: Math.round(130 * crew(G) / 10) * 10, s: 1 }; else { T.op = offers(G); T.ve = G.t + 176; } G.b0 = {}; for (const k of ['pop', 'job', 'inc', 'big', 'mit']) G.b0[k] = cur(G, k); plan(G); G.dirty = true; ev(G, 'term', n);
 }
 const humans = G => G.P.map((p, i) => i).filter(i => G.P[i].on && !G.P[i].bot);
+export const raised = r => r.k === 'sat' ? Math.min(96, r.b + 6) : r.a + nice((r.b - r.a) * 1.55);
 function term(G) {
   const T = G.term, H = humans(G); if (!T.pr && (G.t >= T.ve || (H.length && H.every(i => T.vo[i] !== undefined)))) { const c = [0, 0, 0]; for (const i in T.vo) c[T.vo[i]]++; const m = Math.max(...c), w = m ? c.map((v, i) => v === m ? i : -1).filter(i => i >= 0) : [0]; T.pr = T.op[one(G, w)]; T.op = null; ev(G, 'promise'); }
   if (!T.pr) return; const f = prog(G); if (!T.ra && !T.rv && f >= 1 && T.end - G.t > TERM * .28 && T.pr.s < 5) { T.rv = {}; T.re = G.t + 160; ev(G, 'raise?'); }
-  if (T.rv && !T.ra) { const v = H.map(i => T.rv[i]); if (v.some(x => x === 0) || G.t > T.re) { T.ra = -1; T.rv = null; } else if (H.length && v.every(x => x === 1)) { T.rv = null; T.ups = (T.ups || 0) + 1; const r = T.pr; r.b = r.k === 'sat' ? Math.min(96, r.b + 6) : r.a + nice((r.b - r.a) * 1.55); r.s++; ev(G, 'raise'); } }
+  if (T.rv && !T.ra) { const v = H.map(i => T.rv[i]); if (v.some(x => x === 0) || G.t > T.re) { T.ra = -1; T.rv = null; } else if (H.length && v.every(x => x === 1)) { T.rv = null; T.ups = (T.ups || 0) + 1; const r = T.pr; r.b = raised(r); r.s++; ev(G, 'raise'); } }
   if (G.t >= T.end) { const r = T.pr, v = cur(G, r.k), ok = v >= r.b, b = G.P.map((p, i) => [p.st.earnT, i]).sort((x, y) => y[0] - x[0])[0]; G.lastR = cl((G.pop + 40) / (G.pop0 + 40), 1.1, 6); G.D = cl(G.D + (ok ? .03 + .03 * r.s : f < .5 ? -.15 : -.09), .02, 1); // l'opposition se réveille quand tout va bien, et s'endort quand on peine
     G.res = { n: T.n, ok, k: r.k, a: r.a, b: r.b, v, s: r.s, p0: G.pop0, p1: G.pop, best: b ? [b[1], Math.round(b[0])] : null, cr: G.lastC || 'fire', nm: G.name, lost: G.lostT, sat: Math.round(G.sat), tap: G.P.map(p => p.st.tap) }; if (ok) G.wins = (G.wins || 0) + 1; ev(G, 'vote', G.res); G.P.forEach((p, i) => { if (!ok) deal(G, i, 0, 2, 'v'); else { deal(G, i, Math.min(2, r.s - 1), 3, 'v'); if (r.s > 3) deal(G, i, r.s > 4 ? 2 : 1, 3, 'v'); } }); startTerm(G); }
 }
@@ -270,14 +285,16 @@ export function lots(G, o, k, x0, y0, x1, y1) { // cases constructibles d'un rec
   const L = [], sx = x1 < x0 ? -1 : 1, sy = y1 < y0 ? -1 : 1, F = G.F; for (let y = y0; sy > 0 ? y <= y1 : y >= y1; y += sy) for (let x = x0; sx > 0 ? x <= x1 : x >= x1; x += sx) { if (!inMap(x, y) || !inLim(G, x, y)) continue; const c = at(x, y); if (!G.h[c] || G.b[c] || G.r[c] === ROAD || F.acc[c] >= 999) continue; L.push([x, y]); } return L;
 }
 export function line(x0, y0, x1, y1) { const L = [[x0, y0]], h = Math.abs(x1 - x0) >= Math.abs(y1 - y0); let x = x0, y = y0; const mx = () => { while (x !== x1) { x += Math.sign(x1 - x); L.push([x, y]); } }, my = () => { while (y !== y1) { y += Math.sign(y1 - y); L.push([x, y]); } }; h ? (mx(), my()) : (my(), mx()); return L; }
-export const paves = (G, L) => L.filter(([x, y]) => inMap(x, y) && inLim(G, x, y) && !G.b[at(x, y)] && G.r[at(x, y)] !== ROAD);
+export function paves(G, L, o = -9) { // cases à paver ; avec un propriétaire, la rue peut traverser jusqu'à quatre de ses petits bâtiments
+  const q = ([x, y]) => inMap(x, y) && G.B.get(G.b[at(x, y)]), cut = L.filter(c => small(o, q(c))).length < 5; return L.filter(c => { const [x, y] = c; if (!inMap(x, y) || !inLim(G, x, y)) return false; const b = q(c); return b ? cut && small(o, b) : G.r[at(x, y)] !== ROAD; });
+}
 export function lotCost(G, o, k, n) { const p = G.P[o]; let s = 0; const z = p.nz, f = p.free; for (let i = 0; i < n; i++) { s += price(G, o, k); if (p.free > 0) p.free--; p.nz++; } p.nz = z; p.free = f; return s; }
 export function order(G, o, c) {
   const p = G.P[o]; if (!p || !c) return 'non'; const pay = n => { p.cash -= n; G.dp.add(o); }, XY = v => Number.isInteger(v) && v > -9 && v < N + 9;
   if (G.dirty) derive(G);
   switch (c.a) {
     case 'z': { if (!KD[c.k]?.z || ![c.x0, c.y0, c.x1, c.y1].every(XY)) return 'non'; const L = lots(G, o, c.k, c.x0, c.y0, c.x1, c.y1); if (!L.length) return 'Trop loin d’une route'; let n = 0; for (const [x, y] of L) { const v = price(G, o, c.k); if (p.cash < v) break; pay(v); if (p.free > 0) p.free--; const b = put(G, c.k, x, y, o, 0); b.val = v; p.nz++; n++; } if (n) { derive(G); ev(G, 'lots', o, c.k, n, L[0][0], L[0][1]); } return n ? '' : 'Pas assez d’argent'; }
-    case 'r': { if (!Array.isArray(c.l) || c.l.length > 140 || !c.l.every(q => XY(q[0]) && XY(q[1]))) return 'non'; const L = paves(G, c.l), u = price(G, o, 'road'); let n = 0; for (const [x, y] of L) { const i = at(x, y), v = G.h[i] ? u : u * 6; if (p.cash < v) break; pay(v); G.r[i] = ROAD; G.dc.add(i); G.log.push([G.t >> 2, -1, i]); n++; } if (n) { G.dirty = true; derive(G); ev(G, 'road', o, n, c.l[0][0], c.l[0][1]); } return n || !L.length ? '' : 'Pas assez d’argent'; }
+    case 'r': { if (!Array.isArray(c.l) || c.l.length > 140 || !c.l.every(q => XY(q[0]) && XY(q[1]))) return 'non'; const L = paves(G, c.l, c.r ? o : -9), u = price(G, o, 'road'); let n = 0; for (const [x, y] of L) { const i = at(x, y), v = G.h[i] ? u : u * 6, b = G.B.get(G.b[i]); if (p.cash < v) break; pay(v); if (b) { p.cash += refund(G, b); ev(G, 'razed', b.id, o, b.x, b.y, b.w); drop(G, b); G.dp.add(o); } G.r[i] = ROAD; G.dc.add(i); G.log.push([G.t >> 2, -1, i]); n++; } if (n) { G.dirty = true; derive(G); ev(G, 'road', o, n, c.l[0][0], c.l[0][1]); } return n || !L.length ? '' : 'Pas assez d’argent'; }
     case 'u': { if (![c.x0, c.y0, c.x1, c.y1].every(XY)) return 'non'; const S0 = new Set(); let n = 0, w = ''; for (let y = Math.min(c.y0, c.y1); y <= Math.max(c.y0, c.y1); y++) for (let x = Math.min(c.x0, c.x1); x <= Math.max(c.x0, c.x1); x++) { const b = inMap(x, y) && G.B.get(G.b[at(x, y)]); if (b && b.o === o && Z[b.k]) S0.add(b); } if (!S0.size) return 'Choisis tes propres bâtiments'; const L = [...S0].sort((a, b) => a.l - b.l || b.q - a.q);
       for (const b of L) { if (!G.B.has(b.id)) continue; const e = upWhy(G, b); if (e) { w ||= e; continue; } const v = upCost(G, o, b); if (p.cash < v) { w = 'Pas assez d’argent'; break; } pay(v); if (b.l === 3) fuse(G, b); else { b.val += v; setL(G, b, b.l + 1); } n++; derive(G); } if (n) ev(G, 'grew', o, n); return n ? '' : w; }
     case 'n': { const i = XY(c.x) && XY(c.y) && inMap(c.x, c.y) ? at(c.x, c.y) : -1, v = price(G, o, 'tree'); if (i < 0 || !inLim(G, c.x, c.y) || !G.h[i] || G.b[i] || G.r[i]) return 'Il faut une case vide'; if (p.cash < v) return 'Pas assez d’argent'; pay(v); G.r[i] = 1 + ri(G, 3); G.dc.add(i); return ''; }
