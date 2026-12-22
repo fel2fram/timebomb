@@ -1,0 +1,65 @@
+// Associé robot. s va de 0 (lent, distrait) à 1 (rapide, optimise tout). Il passe par les mêmes ordres qu'un humain.
+import { N, Z, KD, SRV, NEED } from './data.js?v=1';
+import * as S from './sim.js?v=1';
+const R = Math.random, { at, inMap, inLim, ROAD } = S;
+export const newMind = s => ({ s, w: 1 + R() * 2, tw: 0, q: [], z: 0 });
+const pitch = (G, x, y) => { const v = y - (G.cy + 1), u = x - (G.cx - 6); return ((u % 5) + 5) % 5 === 0 || ((v % 5) + 5) % 5 === 0; }; // quadrillage de blocs de 4 × 4
+const free = (G, x, y) => inMap(x, y) && inLim(G, x, y) && G.h[at(x, y)] > 0 && !G.b[at(x, y)] && G.r[at(x, y)] !== ROAD;
+
+function blocks(G) { // carrés de 2 × 2 libres et desservis
+  const L = [], ox = G.cx - 6, oy = G.cy + 1; for (let by = -7; by < 7; by++) for (let bx = -7; bx < 7; bx++) for (const j of [1, 3]) for (const i of [1, 3]) { const x = ox + bx * 5 + i, y = oy + by * 5 + j; let ok = 0; for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) if (free(G, x + a, y + b) && G.F.acc[at(x + a, y + b)] < 999) ok++; if (ok) L.push([x, y, ok]); } return L;
+}
+function street(G) { // prolonge le quadrillage au plus près de la mairie
+  const C = new Map(), F = G.F; let best = null, bs = 1e9; for (let y = G.cy - G.lim; y < G.cy + G.lim; y++) for (let x = G.cx - G.lim; x < G.cx + G.lim; x++) { if (!inMap(x, y) || !F.net[at(x, y)]) continue; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { let X = x + dx, Y = y + dy, L = [], ok = true; while (L.length < 5) { if (!free(G, X, Y) || !pitch(G, X, Y)) { ok = L.length > 2; break; } if (Math.abs(G.h[at(X, Y)] - (L.length ? G.h[at(...L[L.length - 1])] : G.h[at(x, y)])) > 1) { ok = L.length > 2; break; } L.push([X, Y]); X += dx; Y += dy; } if (!ok || !L.length) continue; const e = L[L.length - 1], key = e.join(); if (C.has(key)) continue; C.set(key, 1); const along = dx ? ((y - G.cy - 1) % 5 + 5) % 5 === 0 : ((x - G.cx + 6) % 5 + 5) % 5 === 0; if (!along) continue; const s = Math.hypot(e[0] - G.cx, e[1] - G.cy) + R() * 2; if (s < bs) { bs = s; best = L; } } } return best;
+}
+function detour(G) { // quand le quadrillage est bouché : le chemin le moins cher vers du terrain encore isolé, ponts compris
+  const F = G.F, D = new Float32Array(N * N).fill(1e9), P = new Int32Array(N * N).fill(-1), Q = []; const push = (i, d, p) => { if (d >= D[i]) return; D[i] = d; P[i] = p; let c = Q.length; Q.push(i); while (c) { const u = (c - 1) >> 1; if (D[Q[u]] <= D[Q[c]]) break; [Q[u], Q[c]] = [Q[c], Q[u]]; c = u; } }, pop = () => { const t = Q[0], e = Q.pop(); if (Q.length) { Q[0] = e; let c = 0; for (;;) { let s = c; for (const k of [2 * c + 1, 2 * c + 2]) if (k < Q.length && D[Q[k]] < D[Q[s]]) s = k; if (s === c) break; [Q[s], Q[c]] = [Q[c], Q[s]]; c = s; } } return t; };
+  for (let i = 0; i < N * N; i++) if (F.net[i]) push(i, 0, -1); let best = -1, bs = 0; while (Q.length) { const i = pop(), d = D[i], x = i % N, y = i / N | 0; if (d > 34) break; if (d > 0 && G.h[i]) { let g = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (inMap(x + a, y + b) && free(G, x + a, y + b) && F.acc[at(x + a, y + b)] > 900) g++; const s = g / (d + 5); if (g > 5 && s > bs) { bs = s; best = i; } }
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + a, Y = y + b; if (!inMap(X, Y) || !inLim(G, X, Y)) continue; const j = at(X, Y); if (G.b[j] || G.r[j] === ROAD) continue; if (G.h[j] && G.h[i] && Math.abs(G.h[j] - G.h[i]) > 1) continue; push(j, d + (!G.h[j] ? 4 : pitch(G, X, Y) ? 1 : 1.5), i); } }
+  if (best < 0) return null; const L = []; for (let i = best; i >= 0 && !F.net[i]; i = P[i]) L.push([i % N, i / N | 0]); return L.reverse();
+}
+export function think(G, o, M, dt) { // liste d'ordres à passer maintenant
+  const p = G.P[o], s = M.s, out = []; if (!p) return out; M.tw -= dt; M.w -= dt;
+  if (M.tw <= 0) { // réflexes : bulles, feux, sacs, pigeon
+    M.tw = .16 + (1 - s) * .5 + R() * .2; const c = G.cr, near = 1; let f = null; for (const b of G.B.values()) if (b.f > 0 && (!f || b.o === o)) f = b;
+    if (f) out.push({ a: 't', k: 'f', i: f.id, n: 1 }); else if (c?.k === 'trash' && c.b.length) out.push({ a: 't', k: 'g', i: c.b[Math.floor(R() * c.b.length)][0], n: 1 }); else if (c?.k === 'bird' && c.st < 2) out.push({ a: 't', k: 'p', n: 1 }); else if (c?.k === 'wind') out.push({ a: 't', k: 'w', x: c.x - Math.sign(G.cx - c.x || 1) * -1.5, y: c.y - Math.sign(G.cy - c.y || 1) * -1.5, n: near });
+    else if (p.bub.length && R() < .15 + s * .6) out.push({ a: 't', k: 'b', i: p.bub[0].i }); else if (G.gd?.k === 'balloon' && !G.gd.hit[o] && R() < .1 + s * .2) out.push({ a: 't', k: 'o' }); if (out.length) return out;
+  }
+  if (M.w > 0) return out; M.w = (.7 + (1 - s) * 4.2) * (.6 + R() * .8);
+  if (p.pick.length) { const q = p.pick[0]; return [{ a: 'c', i: q.i, n: Math.floor(R() * q.o.length) }]; }
+  const T = G.term; if (T?.op && T.vo[o] === undefined) return [{ a: 'v', n: s > .7 ? 2 : s > .35 ? 1 : 0 }]; if (T?.rv && T.rv[o] === undefined) return [{ a: 's', y: s > .5 ? 1 : 0 }];
+  const cash = p.cash, D = G.dem, price = k => S.price(G, o, k), nx = [...G.B.values()], mine = nx.filter(b => b.o === o);
+  for (const k in p.perm) { const L = blocks(G), w = KD[k].w; for (let t = 0; t < 40; t++) { let x, y; if (KD[k].shore) { x = G.cx - G.lim + Math.floor(R() * G.lim * 2); y = G.cy - G.lim + Math.floor(R() * G.lim * 2); } else { const b = L[Math.floor(R() * L.length)]; if (!b) break; x = b[0]; y = b[1]; } if (!S.can(G, o, k, x, y)) return [{ a: 'b', k, x, y }]; } }
+  // un chantier commun à financer
+  const site = nx.find(b => b.fu > 0); if (site && cash > p.inc * 2.5 && R() < .7) return [{ a: 'w', i: site.id, n: Math.max(20, cash * .6) }];
+  const zone = Math.max(price('R'), 2) * 4; if (R() < .2 + .5 * (1 - s) * .5 && s < .3) { M.w += 1; }
+  // courant
+  if (G.cap - G.use < Math.max(8, G.use * .1) || G.short > 0) { const L = ['wind', 'coal', 'sun', 'nuke'].filter(k => KD[k].lv <= G.lv).sort((a, b) => KD[b].pow - KD[a].pow), want = L.find(k => KD[k].pow < G.use * 1.6 + 30) || 'wind'; const k = cash >= price(want) ? want : cash >= price('wind') && G.lv < 3 ? 'wind' : null; if (k) { const q = spot(G, o, k, s); if (q) return [{ a: 'b', k, x: q[0], y: q[1] }]; } else if (G.short > 2 && G.cap <= G.use + 6 && R() < .6 + s * .35) return out; }
+  // services manquants
+  for (const v of SRV) { const d = KD[v]; if (d.lv > G.lv || cash < price(v) * 1.1 || R() > .3 + s * .5) continue; let hab = 0, ok = 0; for (const b of nx) if (b.k === 'R' && b.l) { const h = Z.R.pop[b.l]; hab += h; if (G.F.srv[v][at(b.x, b.y)]) ok += h; } if (hab && ok / hab < Math.min(.97, .5 + s * .4 + (cash > price(v) * 6 ? .3 : 0)) && nx.filter(b => b.k === v).length < 3 + G.pop / 700) { const q = spot(G, o, v, s); if (q) return [{ a: 'b', k: v, x: q[0], y: q[1] }]; } }
+  for (const k of ['rocket', 'tour', 'aero', 'stade']) if (KD[k].lv <= G.lv && cash > price(k) && !nx.some(b => b.k === k) && R() < .3) { const L = []; for (let t = 0; t < 60; t++) { const x = G.cx - G.lim + Math.floor(R() * G.lim * 2), y = G.cy - G.lim + Math.floor(R() * G.lim * 2); if (!S.can(G, o, k, x, y)) L.push([x, y]); } if (L.length) return [{ a: 'b', k, x: L[0][0], y: L[0][1] }]; }
+  // embellir là où l'attrait bloque
+  if (R() < .25 + s * .35) { const stuck = mine.filter(b => b.k === 'R' && b.l && b.l < 5 && b.mx <= b.l && D.R > -.3), k = G.lv >= 3 && cash > price('gard') * 1.3 && R() < .4 ? 'gard' : 'sq'; if (stuck.length > 3 && cash > price(k) && mine.filter(b => KD[b.k].g === 'P').reduce((s, b) => s + b.w * b.w, 0) < p.nz * .34) { const q = spot(G, o, k, s, stuck); if (q) return [{ a: 'b', k, x: q[0], y: q[1] }]; } }
+  // agrandir tout de suite ce qui peut l'être
+  if (cash > price('R') * 3 && R() < .3 + s * .3) { let b0 = null, v0 = 0; for (const b of mine) if (Z[b.k] && b.l && b.l < 5 && b.mx > b.l) { const c = S.upCost(G, o, b), v = b.inc / c * [0, 1, 1, .5, 1.5][b.l]; if (c < cash * .7 && v > v0 && !S.upWhy(G, b)) { v0 = v; b0 = b; } } if (b0) return [{ a: 'u', x0: b0.x, y0: b0.y, x1: b0.x, y1: b0.y }]; }
+  // terrains : le type le plus demandé, au meilleur endroit
+  const L = blocks(G), empty = k => nx.filter(b => b.k === k && !b.l).length, need = ['R', 'C', 'I'].map(k => [k, D[k] - empty(k) * (k === 'R' ? .05 : .12) + R() * .2 * (1.2 - s)]).filter(q => q[1] > .08).sort((a, b) => b[1] - a[1]);
+  const st = price('road'); if (L.length < 5 + s * 4 && cash > st * 5) { const l = street(G) || (L.length < 3 ? detour(G) : null); if (l) return [{ a: 'r', l }]; if (!L.length && cash > price('R') * 12 && R() < .5) { const old = mine.filter(b => b.w === 1 && !b.g && Z[b.k] && b.l < 3 && b.mx <= b.l && G.t - b.t > 1200); if (old.length) { const b = old[Math.floor(R() * old.length)]; return [{ a: 'd', x: b.x, y: b.y }]; } } }
+  for (const [k] of need) { if (cash < price(k)) break; let best = null, bv = -1e9; for (const [x, y, n] of L) { let v = S.lure(G, k, x, y) + n * 4 + R() * 30 * (1 - s); const c = at(x, y); if (k === 'I') v -= G.F.cust[c] * .15 / (1 + G.lv * .4) + G.F.eau[c] * 8; if (k === 'R') v -= Math.hypot(x - G.cx, y - G.cy) * .6; if (v > bv) { bv = v; best = [x, y]; } } if (best) return [{ a: 'z', k, x0: best[0], y0: best[1], x1: best[0] + 1, y1: best[1] + 1 }]; }
+  return out;
+}
+function spot(G, o, k, s, stuck) {
+  const d = KD[k], C = []; let best = null, bv = -1e9; if (d.w === 1 && k !== 'wind') for (let t = 0; t < 50; t++) { let x, y; if (stuck) { const b = stuck[Math.floor(R() * stuck.length)]; x = b.x + Math.floor(R() * 5) - 2; y = b.y + Math.floor(R() * 5) - 2; } else { x = G.cx - G.lim + Math.floor(R() * G.lim * 2); y = G.cy - G.lim + Math.floor(R() * G.lim * 2); } C.push([x, y]); } else for (let y = G.cy - G.lim; y < G.cy + G.lim; y++) for (let x = G.cx - G.lim; x < G.cx + G.lim; x++) C.push([x, y]);
+  for (const [x, y] of C) { if (S.can(G, o, k, x, y)) continue; const c = at(x, y); let v = R() * 6; if (d.srv) S.around({ x, y, w: d.w }, d.r, i => { v += G.F.hab[i] * (G.F.srv[d.srv][i] ? .1 : 1); }); else if (d.park) S.around({ x, y, w: d.w }, d.r, i => { const b = G.B.get(G.b[i]); if (b && b.k === 'R' && b.l) v += (b.o === o ? 1.4 : .6) * (b.mx <= b.l ? 2 : .5); }); else if (k === 'wind') v += G.h[c] * 12 - G.F.acc[c] * .1; else v -= G.F.cust[c] * .4 + Math.hypot(x - G.cx, y - G.cy) * -.5; if (d.w > 1 && !pitch(G, x, y) && !pitch(G, x + d.w - 1, y + d.w - 1)) v += 5; if (v > bv) { bv = v; best = [x, y]; } }
+  return best;
+}
+// joueur maladroit, pour les réglages : il pose un peu n'importe quoi près des routes
+export function clumsy(G, o, M, dt) {
+  const p = G.P[o]; M.w -= dt; if (M.w > 0) return []; M.w = 2 + R() * 4; if (p.pick.length) return [{ a: 'c', i: p.pick[0].i, n: 0 }]; const T = G.term; if (T?.op && T.vo[o] === undefined && R() < .4) return [{ a: 'v', n: Math.floor(R() * 3) }]; if (T?.rv && T.rv[o] === undefined) return [{ a: 's', y: R() < .5 ? 1 : 0 }]; for (const b of G.B.values()) if (b.f > 0 && R() < .8) { M.w = .5; return [{ a: 't', k: 'f', i: b.id, n: 1 }]; } if (G.cr?.k === 'bird' && R() < .8) { M.w = .4; return [{ a: 't', k: 'p', n: 1 }]; } if (p.bub.length && R() < .5) return [{ a: 't', k: 'b', i: p.bub[0].i }];
+  const x = G.cx - G.lim + Math.floor(R() * G.lim * 2), y = G.cy - G.lim + Math.floor(R() * G.lim * 2), r = R(), m = p.msn; for (const k in p.perm) for (let t = 0; t < 30; t++) { const X = G.cx - G.lim + Math.floor(R() * G.lim * 2), Y = G.cy - G.lim + Math.floor(R() * G.lim * 2); if (!S.can(G, o, k, X, Y)) return [{ a: 'b', k, x: X, y: Y }]; }
+  if (blocks(G).length < 4 && p.cash > 40) { const l = street(G); if (l) return [{ a: 'r', l }]; }
+  if (G.short > 1 && R() < .4) { const k = G.lv > 3 && p.cash > S.price(G, o, 'sun') ? 'sun' : G.lv > 1 && p.cash > S.price(G, o, 'coal') ? 'coal' : 'wind'; for (let t = 0; t < 80; t++) { const X = G.cx - G.lim + Math.floor(R() * G.lim * 2), Y = G.cy - G.lim + Math.floor(R() * G.lim * 2); if (!S.can(G, o, k, X, Y)) return [{ a: 'b', k, x: X, y: Y }]; } }
+  const wish = m && R() < .55 ? (m.k[0] === 'n' ? m.k[1] : m.k === 'pow' ? (G.lv > 1 && p.cash > S.price(G, o, 'coal') ? 'coal' : 'wind') : m.k === 'park' ? 'sq' : m.k === 'srv' ? m.s : 'R') : ['R', 'R', 'C', 'I', 'sq', 'wind', 'road'][Math.floor(r * 7)];
+  if (wish === 'road') { const L = []; for (let i = 0; i < G.F.net.length; i++) if (G.F.net[i]) L.push(i); const a = L[Math.floor(R() * L.length)], X = a % N, Y = (a / N) | 0, h = R() < .5, l = Math.floor(R() * 10) - 5; return [{ a: 'r', l: S.line(X, Y, Math.max(1, Math.min(N - 2, X + (h ? l : 0))), Math.max(1, Math.min(N - 2, Y + (h ? 0 : l)))) }]; }
+  const L = []; for (let t = 0; t < 60 && L.length < 1; t++) { const X = G.cx - G.lim + Math.floor(R() * G.lim * 2), Y = G.cy - G.lim + Math.floor(R() * G.lim * 2); if (KD[wish].z ? S.lots(G, o, wish, X, Y, X, Y).length : !S.can(G, o, wish, X, Y)) L.push([X, Y]); } if (!L.length) return []; const [X, Y] = L[0]; return KD[wish].z ? [{ a: 'z', k: wish, x0: X, y0: Y, x1: X + Math.floor(R() * 3), y1: Y + Math.floor(R() * 2) }] : [{ a: 'b', k: wish, x: X, y: Y }];
+}

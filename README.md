@@ -51,3 +51,13 @@ Jeu coopératif en temps réel, de 1 à 8 : https://fel2fram.github.io/timebomb/
 - `sim.js` : règles ; `net.js` : salle (PeerJS, puis Ably si le réseau bloque le P2P) ; `game.js` : commandes et affichage.
 - L'hôte simule. S'il part, une autre personne reprend la partie en cours avec les organes de chacun.
 - Tests : `node test/rosee.test.mjs`. En local : `?p2p&srv=127.0.0.1:9000&debug` (et `&id=x` pour simuler plusieurs joueurs).
+
+## Mitoyens (`mitoyens/`)
+
+Ville à bâtir à plusieurs, de 1 à 4 : https://fel2fram.github.io/timebomb/mitoyens/
+
+- Une seule ville, chacun ses loyers : un bâtiment ne paie que celui qui l'a créé. Deux propriétaires dont les murs se touchent gagnent plus tous les deux.
+- Toutes les quatre minutes, un vote juge la promesse choisie ensemble. L'opposition se durcit quand tout va bien et se calme quand la ville peine.
+- `data.js` : contenus et réglages ; `sim.js` : moteur, huit pas par seconde ; `bot.js` : associés robots ; `art.js` : tous les dessins, faits par le code ; `view.js` : affichage WebGL ; `net.js` : salle (PeerJS, puis Ably si le réseau bloque le P2P) ; `audio.js` : bruitages et musique ; `game.js` : commandes et fenêtres.
+- L'hôte simule et envoie les changements. S'il part, un invité peut continuer la ville. Chacun en garde une copie dans son navigateur.
+- Tests : `node test/mitoyens.test.mjs` (environ une minute). En local : `?test` expose `window.T`, `?p2p` et `?nop2p` forcent le transport.
