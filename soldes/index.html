@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Soldés</title>
+<meta name="description" content="Bagarre d'aliments dans un supermarché : éjecte tes rivaux, et que le perdant choisisse sa promo. De 1 à 4 joueurs, en ligne par simple lien.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@500;800&display=swap">
+<style>
+:root{color-scheme:light;--ink:#2a1712;--red:#d9122b;--yel:#ffe100;--pap:#fffdf6;--mut:#6d5a50;--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:#f7c558;color:var(--ink);font:500 16px/1.4 Rubik,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+[hidden]{display:none!important}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+h1,h2,h3,.num{font-family:"Bowlby One",Impact,sans-serif;font-weight:400;line-height:1;margin:0}p{margin:0}
+button{font:800 17px/1.15 Rubik,system-ui,sans-serif;color:var(--ink);background:#fff;border:3px solid var(--ink);border-radius:12px;min-height:48px;padding:9px 16px;cursor:pointer;box-shadow:0 4px 0 var(--ink)}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid #1e6fe0;outline-offset:2px}
+.main{background:var(--red);color:#fff;font-size:20px;min-height:56px}.sec{background:var(--yel)}
+input{width:100%;font:500 16px Rubik,sans-serif;color:var(--ink);background:#fff;border:3px solid var(--ink);border-radius:12px;min-height:48px;padding:8px 14px;user-select:text;-webkit-user-select:text}
+#hud{position:fixed;left:max(8px,var(--l));right:max(8px,var(--r));top:calc(8px + var(--t));display:flex;justify-content:space-between;gap:6px;pointer-events:none}
+.tag{display:grid;grid-template-columns:auto 1fr;align-items:center;background:var(--pap);border:3px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 var(--ink);overflow:hidden;flex:0 1 210px;min-height:58px}
+.tag:nth-child(even){grid-template-columns:1fr auto}.tag:nth-child(even)>canvas{order:2}.tag:nth-child(even) .inf{text-align:right}.tag:nth-child(even) .row{justify-content:flex-end}
+.tag>canvas{width:52px;height:100%;min-height:52px;object-fit:contain;display:block}
+.inf{padding:4px 9px 5px;line-height:1.1}.inf b{display:block;font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pct{font-size:28px;letter-spacing:-.5px;display:inline-block;transform-origin:20% 60%}.pct small{font-size:17px}
+.row{display:flex;gap:3px;align-items:center;flex-wrap:wrap;margin-top:2px}.pip{width:11px;height:11px;border-radius:50%;border:2px solid var(--ink);background:#fff}.pip.on{background:var(--yel)}
+.cards{display:flex;flex-wrap:wrap;gap:2px;position:absolute;top:calc(100% + 7px)}.wrap{position:relative;flex:0 1 210px;display:flex}.wrap .tag{flex:1}.wrap:nth-child(even) .cards{right:0;justify-content:flex-end}.cards canvas{width:25px;height:25px;border-radius:6px;border:2px solid var(--ink)}
+.dead{opacity:.5}
+.n4 .tag{min-height:46px}.n4 .tag>canvas{width:34px;min-height:40px}.n4 .pct{font-size:21px}.n4 .pct small{font-size:13px}.n4 .inf{padding:2px 6px 3px}.n4 .inf b{font-size:13px}.n4 .pip{width:9px;height:9px}
+#big{position:fixed;left:0;right:0;top:24%;text-align:center;pointer-events:none;padding:0 12px;font:400 clamp(38px,9vw,96px)/.95 "Bowlby One",Impact,sans-serif;color:#fff;-webkit-text-stroke:clamp(8px,1.6vw,14px) var(--ink);paint-order:stroke fill;transform-origin:50% 50%}
+#big small{display:block;font:800 clamp(17px,3.2vw,28px)/1.2 Rubik,sans-serif;-webkit-text-stroke:6px var(--ink);margin-top:8px}
+#big.pop{animation:pop .42s cubic-bezier(.2,1.7,.4,1)}@keyframes pop{0%{transform:scale(2.3) rotate(-7deg);opacity:0}55%{opacity:1}100%{transform:none}}
+#pa{position:fixed;left:0;right:0;margin:auto;width:fit-content;bottom:calc(14px + var(--b));max-width:min(560px,92vw);background:var(--ink);color:#fff;border-radius:12px;padding:9px 16px;font-size:16px;text-align:center;pointer-events:none;transition:opacity .25s}
+.t #pa{bottom:auto;top:calc(104px + var(--t));max-width:min(420px,64vw)}
+#tip{position:fixed;left:0;right:0;margin:auto;width:fit-content;top:calc(104px + var(--t));background:var(--yel);border:3px solid var(--ink);border-radius:12px;padding:8px 16px;font-weight:800;font-size:17px;text-align:center;pointer-events:none;max-width:min(520px,62vw);box-shadow:0 4px 0 var(--ink)}
+#net{position:fixed;left:0;right:0;top:calc(80px + var(--t));text-align:center;pointer-events:none}#net span{display:inline-block;background:var(--red);color:#fff;border-radius:10px;padding:6px 14px;font-weight:800;font-size:15px}
+#tools{position:fixed;right:max(8px,var(--r));top:calc(108px + var(--t));display:grid;gap:6px;justify-items:end}#tools button{min-height:44px;min-width:44px;font-size:14px;padding:5px 11px;box-shadow:0 3px 0 var(--ink)}
+.play #tools{top:calc(112px + var(--t))}
+#drop{display:grid;gap:6px;justify-items:end}.play #drop{display:none}.play #drop.open{display:grid;background:var(--pap);border:3px solid var(--ink);border-radius:14px;padding:8px;box-shadow:0 4px 0 var(--ink)}#emos{display:grid;gap:6px;justify-items:end}#emos button{background:var(--yel)}
+.veil{position:fixed;inset:0;display:grid;overflow:auto;touch-action:pan-y;padding:calc(12px + var(--t)) max(12px,var(--r)) calc(14px + var(--b)) max(12px,var(--l));pointer-events:none}
+.card{pointer-events:auto;background:var(--pap);border:4px solid var(--ink);border-radius:20px;box-shadow:0 7px 0 var(--ink);padding:16px;display:grid;gap:12px;width:min(520px,100%);align-content:start}
+#home{align-content:space-between;justify-items:center}#wait{align-content:end;justify-items:center}
+.logo{pointer-events:none;justify-self:center;text-align:center;margin-bottom:14px}
+.logo h1{font-size:clamp(58px,17vw,118px);color:var(--yel);-webkit-text-stroke:16px var(--ink);paint-order:stroke fill;transform:rotate(-4deg)}
+.logo span{display:inline-block;background:var(--red);color:#fff;border:4px solid var(--ink);border-radius:10px;font:400 clamp(15px,4vw,23px)/1 "Bowlby One",Impact,sans-serif;padding:8px 14px;transform:rotate(-4deg) translateY(-4px)}
+#cls{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+#cls button{padding:3px 0 6px;min-height:0;font-size:13px;display:grid;justify-items:center;box-shadow:0 3px 0 var(--ink);border-width:2.5px;overflow:hidden}#cls canvas{width:100%;max-width:74px;aspect-ratio:.82;display:block}#cls .on{background:var(--yel)}
+#sig{font-size:15px;min-height:42px}.t #sig{min-height:42px}#sig b{font-weight:800}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:9px}.t .two:has(#duo){grid-template-columns:1fr}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:800;font-size:15px}.seg{display:flex;border:2.5px solid var(--ink);border-radius:10px;overflow:hidden}.seg button{border:0;border-radius:0;box-shadow:none;min-height:44px;min-width:44px;padding:4px 10px;font-size:15px}.seg button:active{transform:none}.seg .on{background:var(--ink);color:#fff}
+.small{font-size:14.5px;color:var(--mut)}
+#shop{align-content:center;justify-items:center}
+#shop .card{width:min(820px,100%)}#shead{font-size:clamp(23px,5.4vw,36px)}
+.hand{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
+.promo{display:grid;justify-items:center;align-content:start;gap:6px;text-align:center;padding:12px 8px 14px;font-weight:500;font-size:15.5px;line-height:1.25;background:#fff}
+.promo canvas{width:min(104px,24vw);aspect-ratio:1;border-radius:14px;background:#0f7a5c;border:3px solid var(--ink)}.promo b{font:400 17px/1.08 "Bowlby One",Impact,sans-serif}
+.promo.gold{background:linear-gradient(#ffe98a,#ffc917)}.promo.gold canvas{background:#b3780a}
+.promo.cur{outline:5px solid #1e6fe0;outline-offset:1px}.promo.took{background:var(--yel);transform:scale(1.04) rotate(-1.5deg)}.took~.promo,.promo:has(~.took){opacity:.35}
+.see .promo{cursor:default;pointer-events:none}
+#clock{height:10px;background:#e9dfd2;border:2px solid var(--ink);border-radius:6px;overflow:hidden}#clock i{display:block;height:100%;background:var(--red)}
+#end{justify-items:end;align-items:center}#end .card{width:min(500px,100%);gap:11px}
+#end h2{font-size:clamp(22px,5.4vw,32px)}#end .foot{position:sticky;bottom:calc(-16px - var(--b));margin:0 -16px -16px;padding:10px 16px 16px;background:var(--pap);border-radius:0 0 16px 16px}#end.veil{overflow:hidden}#end .card{max-height:100%;overflow:auto;touch-action:pan-y}.aw{display:grid;gap:7px}.aw div{display:grid;grid-template-columns:46px 1fr;gap:10px;align-items:center;font-size:15.5px;line-height:1.25}.aw canvas{width:46px;height:46px;border-radius:10px;border:2.5px solid var(--ink)}.aw b{font-weight:800}
+#new{display:grid;grid-template-columns:58px 1fr;gap:12px;align-items:center;background:var(--yel);border:3px solid var(--ink);border-radius:14px;padding:9px}#new canvas{width:58px;height:58px;border-radius:12px;background:#0f7a5c}
+#lab{position:fixed;font:400 15px/1 "Bowlby One",Impact,sans-serif;background:var(--red);color:#fff;border:3px solid var(--ink);border-radius:10px;padding:8px 13px;left:14px;top:calc(14px + var(--t));transform:rotate(-3deg)}
+#pad{position:fixed;inset:0;touch-action:none}
+#stick{position:absolute;width:132px;height:132px;margin:-66px;border-radius:50%;background:#2a171226;border:3px solid #2a171266;pointer-events:none}#stick i{position:absolute;left:36px;top:36px;width:54px;height:54px;border-radius:50%;background:#fff;border:3px solid var(--ink)}
+#pad button{position:absolute;border-radius:50%;padding:0;touch-action:none;font-size:15px;opacity:.94}#pad .on{transform:translateY(3px) scale(.96);box-shadow:0 1px 0 var(--ink);filter:brightness(1.1)}
+#pA{right:calc(16px + var(--r));bottom:calc(78px + var(--b));width:104px;height:104px;background:var(--red);color:#fff;font-size:17px!important}
+#pJ{right:calc(122px + var(--r));bottom:calc(30px + var(--b));width:88px;height:88px;background:var(--yel)}
+#pH{right:calc(132px + var(--r));bottom:calc(132px + var(--b));width:68px;height:68px;background:#1e6fe0;color:#fff;font-size:13px!important}
+#pad .hint{animation:hint 1s infinite}@keyframes hint{50%{box-shadow:0 4px 0 var(--ink),0 0 0 12px #ffffff99}}
+@media(max-width:560px){#hud{gap:5px}.wrap{flex-basis:50%}.n4 .wrap{flex-basis:25%}.n4 .tag>canvas{display:none}.n4 .inf b{font-size:13px}.n4 .row{gap:2px}.hand{grid-template-columns:1fr;gap:9px}.promo{grid-template-columns:74px 1fr;justify-items:start;text-align:left;column-gap:13px;row-gap:2px;padding:8px 10px;align-content:center;align-items:center}.promo canvas{width:74px;grid-row:1/3}.promo b{align-self:end}.promo span{align-self:start}#home .card{padding:13px;gap:10px}#cls{grid-template-columns:repeat(3,1fr)}#cls button{grid-template-columns:36px 1fr;align-items:center;justify-items:start;padding:1px 1px;font-size:13px;letter-spacing:-.3px;gap:2px}#cls button{grid-template-columns:31px 1fr!important}#cls canvas{width:31px;aspect-ratio:.82}.logo h1{font-size:62px}.t #keys{display:none}#end{align-items:end;justify-items:center}}
+@media(min-aspect-ratio:11/10){#home,#wait{grid-template-columns:minmax(0,1fr) minmax(0,500px);align-content:center;column-gap:20px}.logo{align-self:start;margin:1vh 0 0}#home .card{align-self:center}#home .card,#wait .card{justify-self:end}#wait .logo{visibility:hidden}}
+@media(max-height:480px){.veil{padding-top:8px;padding-bottom:8px}.card{padding:10px 12px;gap:8px;border-radius:14px}button{min-height:44px}.main{min-height:46px;font-size:17px}.logo h1{font-size:62px}#cls canvas{max-width:46px}#sig,.t #sig{min-height:0;font-size:14px}#hello,#keys{display:none}.logo span{font-size:15px}#home .main{min-height:44px}.two{margin-top:8px!important}.promo canvas{width:64px}.promo{padding:7px;gap:3px;font-size:14px}.promo b{font-size:15px}#big{top:18%;font-size:52px}#tip{top:calc(66px + var(--t));font-size:15px;padding:5px 12px}.t #pa{top:calc(70px + var(--t))}.tag{min-height:48px}.tag>canvas{width:42px;min-height:42px}.pct{font-size:23px}.play #tools,#tools{top:calc(96px + var(--t))}#pA{bottom:calc(46px + var(--b));width:92px;height:92px}#pJ{bottom:calc(14px + var(--b));right:calc(112px + var(--r));width:80px;height:80px}#pH{bottom:calc(104px + var(--b));right:calc(118px + var(--r));width:62px;height:62px}.aw div{font-size:14px;grid-template-columns:34px 1fr}.aw canvas{width:34px;height:34px}#end .card{width:min(430px,56vw)}#end .foot{bottom:-10px;margin:0 -12px -10px;padding:7px 12px 10px}#new{grid-template-columns:40px 1fr;padding:6px;font-size:14px}#new canvas{width:40px;height:40px}}
+@media(prefers-reduced-motion:reduce){#big.pop,#pad .hint{animation:none}}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="pad" hidden><div id="stick"><i></i></div><button id="pH">Esquive</button><button id="pJ">Saut</button><button id="pA">Frappe</button></div>
+<div id="hud" hidden></div>
+<div id="lab" hidden>L'action du match</div>
+<div id="big" role="status"></div><div id="tip" hidden></div><div id="net"></div><div id="pa" style="opacity:0"></div>
+<div id="tools"><button id="mnu" hidden aria-expanded="false">Menu</button><div id="drop"><div id="emos" hidden></div><button id="snd">Son</button><button id="quit" hidden>Quitter</button></div></div>
+<div id="home" class="veil"><div class="logo"><h1>Soldés</h1><span>Tout doit disparaître</span></div>
+ <div class="card">
+  <p id="hello">Plus tes rivaux sont soldés, plus ils s'envolent. Le perdant de chaque manche choisit une promo.</p>
+  <div id="cls" role="group" aria-label="Combattant"></div><p id="sig"></p>
+  <div id="go"><button id="solo" class="main" style="width:100%">Jouer</button><div class="two" style="margin-top:12px"><button id="online" class="sec">En ligne avec un ami</button><button id="duo">À deux ici</button></div></div>
+  <div id="gojoin" hidden><button id="join" class="main" style="width:100%">Entrer dans le magasin</button></div>
+  <div class="opt" id="optb"><span id="lvl">Robots</span><span class="seg" id="nb"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button></span></div>
+  <p class="small" id="keys"></p>
+ </div></div>
+<div id="wait" class="veil" hidden><div class="logo"></div><div class="card"><h2 id="wt" style="font-size:25px"></h2><p id="wtext"></p><input id="nick" maxlength="12" placeholder="Ton nom (facultatif)" autocomplete="off" aria-label="Ton nom"><input id="link" readonly aria-label="Lien de la partie"><button id="share" class="main">Copier le lien</button>
+ <div class="opt" id="wopt"><span>Robots en plus</span><span class="seg" id="xb"><button data-n="0">0</button><button data-n="1">1</button><button data-n="2">2</button></span></div><button id="cancel">Annuler</button></div></div>
+<div id="shop" class="veil" hidden><div class="card"><h2 id="shead"></h2><p id="sinfo"></p><div id="clock"><i></i></div><div id="hands" style="display:grid;gap:14px"></div></div></div>
+<div id="end" class="veil" hidden><div class="card"><h2 id="ehead"></h2><p id="einfo"></p><div class="aw" id="aw"></div><div id="new" hidden></div><div id="ecls" hidden></div><div class="two foot"><button id="again" class="main">Revanche</button><button id="chg">Changer</button></div></div></div>
+<script src="../config.js"></script><script src="../vendor/peerjs.min.js"></script>
+<script type="module" src="game.js?v=1"></script>
+</body></html>
