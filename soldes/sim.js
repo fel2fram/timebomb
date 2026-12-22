@@ -127,7 +127,7 @@ export function newFighter(id, c, nm, bot = 0) {
 const FKEYS = Object.keys(newFighter(0, 0, '')).filter(k => k !== 'k' && k !== 'nm');
 export function newGame(seed, opt = {}) {
   const G = { f: 0, r: seed | 0, t: 0, ph: PH.WARM, pt: 0, rd: 0, ar: 0, nar: 0, tg: 4, slow: 0, win: -1, mw: -1, nx: 1, it: 5, dl: 0, dt: 0, pool: opt.pool || BASE, rt: 0, mn: 0, ev: [], P: [], Q: [], I: [] };
-  G.pl = plats(0, 0); return G;
+  if (opt.solo) G.solo = 1; G.pl = plats(0, 0); return G; // solo : pas de handicap de série, c'est le niveau des robots qui s'ajuste
 }
 const GKEYS = ['f', 'r', 't', 'ph', 'pt', 'rd', 'ar', 'nar', 'tg', 'slow', 'win', 'mw', 'nx', 'it', 'dl', 'dt', 'pool', 'rt', 'mn'];
 const QKEYS = ['i', 'k', 'o', 'x', 'y', 'vx', 'vy', 't', 'r', 'h', 's', 'q', 'n'], IKEYS = ['i', 'k', 'x', 'y', 'vy', 't', 'g'];
@@ -148,7 +148,7 @@ function place(G, f, i, n) {
   f.x = x; f.y = 7.5 + i * .4; f.fa = x > 0 ? -1 : 1;
 }
 // Celui qui mène démarre déjà soldé : tant de dégâts par manche d'avance, plus son handicap de série (hd).
-export const TUNE = { lead: 25, serie: 18, cap: 80, two: 2, rage: .15, stale: .06, mercy: 6 };
+export const TUNE = { lead: 25, serie: 18, cap: 80, two: 2, rage: .15, stale: .06, mercy: 6, safe: 60 };
 export const headStart = (G, f) => Math.round(f.hd + TUNE.lead * Math.max(0, f.w - Math.min(...G.P.filter(o => o !== f).map(o => o.w), f.w)));
 export function startRound(G) {
   G.rd++; G.ph = PH.INTRO; G.pt = 0; G.t = 0; G.rt = 0; G.slow = 0; G.win = -1; G.Q = []; G.I = []; G.it = 4.5; G.dl = 0; G.dt = 0; G.ar = G.nar; G.pl = plats(G.ar, 0);
@@ -443,8 +443,9 @@ function out(G, f, i) {
   if (f.al !== 1) return; if (f.sn > 0) f.sf = Math.max(f.sf, Math.abs(f.x - f.fx));
   const side = Math.abs(f.x) > BX, top = f.y > TOP && (f.sn > 0 || f.ky > 4), bot = f.y < BOT; if (!side && !top && !bot) { if (f.y > TOP) { f.y = TOP; f.vy = Math.min(0, f.vy); } return; }
   if (G.ph === PH.END) { f.x = clamp(f.x, -BX, BX); if (bot) { f.y = 5; f.x = 0; f.vy = 0; f.kx = f.ky = 0; } return; }
-  if (f.cl && f.lt > 2 && f.sn <= 0) { // tombé tout seul : la pince le repêche, une fois par manche
-    f.cl = 0; f.sc++; f.p += 12; f.st = ST.CLAW; f.mt = 0; f.x = clamp(f.x, -BX + 1, BX - 1); f.kx = f.x; f.ky = f.y; f.dx = G.ar === 3 ? (f.x < 0 ? -4.5 : 4.5) : 0; f.dy = 4.6; f.sn = 0; f.ch = 0; f.inv = 1; f.jl = f.m.jumps; f.dl = f.m.dashes; ev(G, 'claw', i, f.x, f.y); return;
+  // la pince repêche celui qui tombe : toujours s'il est encore peu soldé, puis une fois par manche. Pour éjecter, il faut solder puis cogner
+  const cheap = bot && f.p < TUNE.safe; if (f.sn <= 0 && (cheap || (f.cl && (bot || f.lt > 2)))) {
+    if (!cheap) f.cl = 0; f.sc++; f.fz = 0; f.p += 12; f.st = ST.CLAW; f.mt = 0; f.x = clamp(f.x, -BX + 1, BX - 1); f.kx = f.x; f.ky = f.y; f.dx = G.ar === 3 ? (f.x < 0 ? -4.5 : 4.5) : 0; f.dy = 4.6; f.sn = 0; f.ch = 0; f.inv = 1; f.jl = f.m.jumps; f.dl = f.m.dashes; ev(G, 'claw', i, f.x, f.y); return;
   }
   const by = f.lb >= 0 && f.lt < 7 ? f.lb : -1;
   if (f.rv > 0) { f.rv--; Object.assign(f, { x: 0, y: 8, vx: 0, vy: 0, kx: 0, ky: 0, sn: 0, st: 0, inv: 2, p: f.p * .5, bu: 0, fz: 0, lb: -1, lt: 99 }); if (G.ar === 3) f.x = 5; ev(G, 'back', i, f.x, f.y); return; }
@@ -542,7 +543,7 @@ function samples(G, dt) {
 export function step(G, inp) {
   G.f++; G.ev = []; const dt = G.slow > 0 ? DT * .2 : DT; if (G.slow > 0) G.slow -= DT; G.pt += DT;
   // codes d'interface : 1-3 choix de promo, 8-13 changement de combattant, 16-19 émotes
-  const X = G.P.map((f, i) => { const b = inp[i] | 0, x = b >> 8, was = f.px; f.px = x; if (!x || x === was) return 0; if (x >= 8 && x < 8 + CHARS.length) { f.nc = x - 8; if (G.ph === PH.WARM) { f.c = f.nc; f.m = mods(f); } } if (x >= 16 && x < 20) { f.em = x - 16; f.et = 2; ev(G, 'emote', i, f.x, f.y, f.em); } return x; });
+  const X = G.P.map((f, i) => { const b = inp[i] | 0, x = b >> 8, was = f.px; f.px = x; if (!x || x === was) return 0; if (x >= 8 && x < 8 + CHARS.length) { f.nc = x - 8; if (G.ph === PH.WARM) { f.c = f.nc; f.m = mods(f); } } if (x >= 16 && x < 21) { f.em = x - 16; f.et = 2; ev(G, 'emote', i, f.x, f.y, f.em); } return x; });
   if (G.ph === PH.PICK) return picking(G, inp, X); if (G.ph === PH.PODIUM) return podium(G, inp, X);
   G.t += dt; G.pl = plats(G.ar, G.t); if (G.ph === PH.FIGHT) G.rt += dt;
   const A = ARENAS[G.ar]; if (A.bump && G.ph !== PH.INTRO && Math.floor(G.t / A.bump) !== Math.floor((G.t - dt) / A.bump) && G.t > 2) { ev(G, 'bumpy', -1, 0, 0); for (const f of G.P) if (f.al && f.gr >= 0 && f.st !== ST.DUEL) { f.gr = -1; f.vy = 9; } }
@@ -557,7 +558,7 @@ export function step(G, inp) {
 }
 // Après chaque match, le vainqueur prend du handicap et les autres en perdent : au bout de quelques matchs, tout le monde a sa chance.
 function serie(G) {
-  for (const f of G.P) { f.rdy = 0; if (f === G.P[G.mw]) { f.sw++; f.hd += TUNE.serie; } else f.hd -= TUNE.serie; }
+  const h = G.solo ? 0 : TUNE.serie; for (const f of G.P) { f.rdy = 0; if (f === G.P[G.mw]) { f.sw++; f.hd += h; } else f.hd -= h; }
   const m = Math.min(...G.P.map(f => f.hd)); for (const f of G.P) f.hd = clamp(f.hd - m, 0, TUNE.cap);
 }
 export const PICKT = 15;

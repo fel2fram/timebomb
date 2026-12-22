@@ -1,17 +1,17 @@
 // Boucle de jeu, menus, commandes et parties en ligne.
-import * as S from './sim.js?v=1'; import { think, newMind } from './bot.js?v=1'; import * as A from './art.js?v=1'; import * as V from './view.js?v=1'; import * as Au from './audio.js?v=1'; import { Host, Guest, VER } from './net.js?v=1';
+import * as S from './sim.js?v=2'; import { think, newMind } from './bot.js?v=2'; import * as A from './art.js?v=2'; import * as V from './view.js?v=2'; import * as Au from './audio.js?v=2'; import { Host, Guest, VER } from './net.js?v=2';
 const $ = id => document.getElementById(id), { PH, ST, B, DT, CHARS, CARDS, NC, BASE, NORMAL } = S, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, k) => a + (b - a) * k, R = Math.random, pickOf = a => a[R() * a.length | 0], play = Au.play;
 const touch = matchMedia('(pointer:coarse)').matches; if (touch) document.body.classList.add('t');
 
 // ----- mémoire de l'appareil -----
-let D = { c: -1, n: '', g: 0, lv: .06, nb: 1, xb: 0, snd: 0, best: 0 }; try { D = { ...D, ...JSON.parse(localStorage.soldes || '{}') }; } catch { } const save = () => { try { localStorage.soldes = JSON.stringify(D); } catch { } };
+let D = { c: -1, n: '', g: 0, lv: .04, nb: 1, xb: 0, snd: 0, top: 0, r: 0 }; try { D = { ...D, ...JSON.parse(localStorage.soldes || '{}') }; } catch { } const save = () => { try { localStorage.soldes = JSON.stringify(D); } catch { } };
 if (!(D.c >= 0 && D.c < CHARS.length)) D.c = R() * CHARS.length | 0; let cid; try { cid = sessionStorage.soldesId ||= R().toString(36).slice(2, 10); } catch { cid = R().toString(36).slice(2, 10); }
 const poolNow = (g = D.g) => Math.min(NORMAL, BASE + g), level = () => 1 + Math.min(19, Math.floor(D.lv * 20)), seed = () => (R() * 2 ** 31) | 0;
 
 // ----- état local -----
 let role = 'home', G = null, me = 0, myId = 0, nextId = 1, minds = new Map(), lvls = new Map(), host = null, guest = null, code = '', acc = 0, last = performance.now(), rate = 1;
-let pv = [], pq = new Map(), off = [], hist = [], conf = null, played = new Map(), combo = new Map(), seenPh = -1, seenRd = -1, rec = [], clips = [], pend = [], rp = null, big = { t: 0 }, unlocked = -1, tut = null, joinT = 0, tries = 0, lastRx = 0, countd = 0;
-const EMO = ['Haha !', 'Aïe !', 'Même pas mal', 'Encore !'];
+let pv = [], pq = new Map(), off = [], hist = [], conf = null, played = new Map(), combo = new Map(), seenPh = -1, seenRd = -1, rec = [], clips = [], pend = [], rp = null, big = { t: 0 }, unlocked = -1, tut = null, clawT = 0, joinT = 0, tries = 0, lastRx = 0, countd = 0;
+const EMO = ['Haha !', 'Aïe !', 'Même pas mal', 'Encore !', 'Vas-y, tape !'];
 
 // ----- commandes : beaucoup de touches font la même chose, pour qu'on trouve sans lire -----
 const KA = { L: ['KeyA', 'ArrowLeft'], R: ['KeyD', 'ArrowRight'], U: ['KeyW', 'ArrowUp'], D: ['KeyS', 'ArrowDown'], J: ['KeyW', 'ArrowUp', 'Space'], A: ['KeyJ', 'KeyF', 'KeyX', 'Enter', 'Numpad1'], H: ['KeyK', 'KeyL', 'KeyG', 'KeyC', 'ShiftLeft', 'ShiftRight', 'Numpad2'] };
@@ -43,10 +43,10 @@ function reset() { V.clear(); pv = []; pq = new Map(); off = []; hist = []; conf
 function demo() { // l'écran-titre montre une vraie bagarre entre robots chargés de promos
   reset(); role = 'home'; G = S.newGame(seed(), { pool: NORMAL }); others(4, []).forEach(c => add(c, '', 1)); S.startMatch(G); G.ar = G.nar = R() * S.ARENAS.length | 0; G.pl = S.plats(G.ar, 0); G.P.forEach((f, i) => { for (let k = 0; k < 2 + (i & 1); k++) f.k[R() * NC - 1 | 0] = 1; f.p = 20; }); S.replace(G); G.P.forEach(f => lvls.set(f.id, .75)); $('hud').hidden = true;
 }
-function solo() { reset(); role = 'solo'; me = 0; G = S.newGame(seed(), { pool: poolNow() }); add(D.c, D.n, 0); others(D.nb, [D.c]).forEach((c, i) => { const f = add(c, '', 1); lvls.set(f.id, clamp(D.lv + (i ? (R() - .6) * .2 : 0), .02, 1)); }); S.startMatch(G); tut = D.g < 1 ? 0 : null; enter(); }
+function solo() { reset(); role = 'solo'; me = 0; G = S.newGame(seed(), { pool: poolNow(), solo: 1 }); add(D.c, D.n, 0); others(D.nb, [D.c]).forEach((c, i) => { const f = add(c, '', 1); lvls.set(f.id, clamp(D.lv + (i ? (R() - .6) * .2 : 0), 0, 1)); }); S.startMatch(G); tut = D.g < 1 ? 0 : null; enter(); }
 function duo() { reset(); role = 'duo'; me = 0; G = S.newGame(seed(), { pool: poolNow() }); add(D.c, '', 0); add(others(1, [D.c])[0], '', 0); S.startMatch(G); tut = null; enter(); }
 function enter() { $('home').hidden = $('wait').hidden = $('end').hidden = $('shop').hidden = true; $('hud').hidden = false; $('quit').hidden = $('mnu').hidden = false; $('emos').hidden = role === 'solo'; drop(false); $('pad').hidden = !touch; document.body.classList.add('play'); buildHud(); rest(); last = performance.now(); }
-function home() { host?.close(); guest?.close(); host = guest = null; clearTimeout(joinT); Au.hush(); if (location.hash) history.replaceState(null, '', location.pathname + location.search); for (const x of ['wait', 'shop', 'end', 'pad', 'quit', 'mnu', 'emos', 'tip', 'lab', 'hud']) $(x).hidden = true; document.body.classList.remove('play'); say(''); note(''); $('home').hidden = false; demo(); drawHome(); }
+function home() { paT = 0; $('pa').style.opacity = 0; host?.close(); guest?.close(); host = guest = null; clearTimeout(joinT); Au.hush(); if (location.hash) history.replaceState(null, '', location.pathname + location.search); for (const x of ['wait', 'shop', 'end', 'pad', 'quit', 'mnu', 'emos', 'tip', 'lab', 'hud']) $(x).hidden = true; document.body.classList.remove('play'); say(''); note(''); $('home').hidden = false; demo(); drawHome(); }
 
 // ----- textes à l'écran -----
 function say(t, sub = '', l = 1.2) { const e = $('big'); if (!t) { e.textContent = ''; big.t = 0; return; } e.textContent = t; if (sub) { const s = document.createElement('small'); s.textContent = sub; e.append(s); } e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); big.t = l; }
@@ -80,7 +80,7 @@ function fx([t, , i, x, y, v, o], g = G) {
     case 'stick': snd?.tick(); V.word(x, y + .8, 'COLLÉE !', .75, '#ff8a1c', .7); break; case 'pass': snd?.tick(); V.word(x, y + .6, 'À TOI !', .8, '#fff'); break; case 'tick': snd?.tick(); break; case 'fuse': break; case 'catch': snd?.tick(); break;
     case 'splat': snd?.splat(); for (let k = 0; k < 12; k++) V.crumbs(x, y, 1, 4, 0, 3, 9); V.ring(x, y, 1, '#fff4e4', .35); if (v === 0 && o >= 0) V.word(x, y + 1.2, 'SPLATCH !', .95, '#fff'); break;
     case 'pew': snd?.pew(); break; case 'cart': snd?.cart(); break; case 'copy': V.puff(x, y, 3, 2); { const M = S.MV[v]; V.star(x + o * M.hx, y - .8 + M.hy, .55, '#ffffffaa', .1); } break;
-    case 'ledge': V.puff(x, y + 1, 3, 2); break; case 'claw': snd?.claw(); V.word(clamp(x, -9, 9), Math.max(y + 2, -3), 'REPÊCHÉ !', .95, '#fff', 1); break; case 'back': snd?.back(); V.ring(x, y, 3, '#ffe100', .4, .5); V.word(x, y + 1.5, 'RETOUR SAV !', 1, '#ffe100', 1.2); break;
+    case 'ledge': V.puff(x, y + 1, 3, 2); break; case 'claw': snd?.claw(); if (role !== 'home' && !clawT && D.g < 3) { clawT = 1; tutT = -3.4; $('tip').hidden = true; hint(null); pa(`Sous ${S.TUNE.safe} %, la pince rattrape ceux qui tombent.`); } V.word(clamp(x, -9, 9), Math.max(y + 2, -3), 'REPÊCHÉ !', .95, '#fff', 1); break; case 'back': snd?.back(); V.ring(x, y, 3, '#ffe100', .4, .5); V.word(x, y + 1.5, 'RETOUR SAV !', 1, '#ffe100', 1.2); break;
     case 'bumpy': snd?.bump(); V.shake(.5); break; case 'charge': break; case 'pick': snd?.pick(); break;
   }
 }
@@ -105,7 +105,8 @@ function phase(g) { // g : état confirmé
   if (p === PH.PODIUM) { say(''); podium(g); }
 }
 // contre l'ordinateur, le niveau suit le joueur : il vise des manches serrées
-function adapt(g) { const w = g.win === 0, f = g.P[0], n = g.P.length - 1; D.lv = clamp(D.lv + (w ? (f.p < 45 ? .085 : .05) + .015 * (n - 1) : [0, -.065, -.054, -.046][n]), .02, 1); g.P.forEach(o => { if (o.bot) lvls.set(o.id, clamp(lerp(lvls.get(o.id) ?? D.lv, D.lv, .8), .02, 1)); }); save(); }
+// robots : ils montent d'autant plus qu'on a gagné facilement, et à grands pas dans les premières manches pour trouver vite le bon niveau
+let beat = 1; function adapt(g) { beat = level(); const w = g.win === 0, f = g.P[0], n = g.P.length - 1; D.lv = clamp(D.lv + (w ? .02 + .085 * clamp(1 - f.p / 90, 0, 1) + .015 * (n - 1) : [0, -.065, -.054, -.046][n]) * (1 + 3 * Math.exp(-D.r / 4)), 0, 1); D.r++; g.P.forEach(o => { if (o.bot) lvls.set(o.id, clamp(lerp(lvls.get(o.id) ?? D.lv, D.lv, .8), 0, 1)); }); save(); }
 
 // ----- bandeau des joueurs -----
 let tags = [];
@@ -115,7 +116,7 @@ function buildHud() {
 function hud(dt) {
   if (tags.length !== G.P.length) buildHud();
   G.P.forEach((f, i) => { const t = tags[i], p = Math.round(f.p); const n = nameOf(i) + (role !== 'duo' && mine(i) && G.P.length < 4 ? ' (toi)' : ''); if (t.nm.textContent !== n) t.nm.textContent = n;
-    if (p !== t.p) { if (p > t.p) t.bump = Math.min(1, t.bump + (p - t.p) * .09); t.p = p; t.pct.innerHTML = p ? `-${p}<small>%</small>` : '0<small>%</small>'; t.pct.style.color = p < 40 ? '#2a1712' : p < 80 ? '#b85c00' : p < 120 ? '#d9122b' : '#8b0012'; } if (t.bump > 0) { t.bump = Math.max(0, t.bump - dt * 3.2); t.pct.style.transform = `scale(${1 + t.bump * .55}) rotate(${(R() - .5) * t.bump * 14}deg)`; }
+    if (p !== t.p) { if (p > t.p) t.bump = Math.min(1, t.bump + (p - t.p) * .09); t.p = p; t.pct.innerHTML = p ? `-${p}<small>%</small>` : '0<small>%</small>'; t.pct.style.color = p < S.TUNE.safe ? '#2a1712' : p < 95 ? '#b85c00' : p < 130 ? '#d9122b' : '#8b0012'; } if (t.bump > 0) { t.bump = Math.max(0, t.bump - dt * 3.2); t.pct.style.transform = `scale(${1 + t.bump * .55}) rotate(${(R() - .5) * t.bump * 14}deg)`; }
     const face = f.c + (!f.al ? 'x' : f.sn > 0 ? 'h' : f.p > 100 ? 'g' : 'n'); if (face !== t.face) { t.face = face; A.portrait(t.cv, f.c, i, { eye: !f.al || f.sn > 0 ? 'x' : 'n', m: !f.al ? 'o' : f.sn > 0 ? 'o' : f.p > 100 ? 'g' : 's' }); } t.tag.classList.toggle('dead', !f.al && G.ph !== PH.PICK && G.ph !== PH.PODIUM);
     const k = f.w + '/' + G.tg + f.k.join(''); if (k !== t.k) { t.k = k; t.row.innerHTML = Array.from({ length: G.tg }, (_, z) => `<span class="pip${z < f.w ? ' on' : ''}"></span>`).join(''); t.cards.textContent = ''; f.k.forEach((n, c) => { for (let z = 0; z < n; z++) t.cards.append(iconCv(c, 50)); }); } });
 }
@@ -139,9 +140,9 @@ function shop() {
 
 // ----- podium -----
 function podium(g) {
-  letGo(); D.g++; if (role !== 'solo' || g.mw === 0) D.best++; if (BASE + D.g <= NORMAL) unlocked = BASE + D.g - 1; save(); if (role !== 'guest') G.pool = Math.max(G.pool, poolNow());
+  letGo(); D.g++; const rec = role === 'solo' && g.mw === 0 && beat > D.top; if (rec) D.top = beat; if (BASE + D.g <= NORMAL) unlocked = BASE + D.g - 1; save(); if (role !== 'guest') G.pool = Math.max(G.pool, poolNow());
   const w = g.mw, f = g.P[w], wn = nameOf(w, g); $('ehead').textContent = mine(w) && role !== 'duo' ? 'Produit du jour\u00a0: toi\u00a0!' : `Produit du jour\u00a0: ${wn}`; $('hud').hidden = true; pa(`${wn} remporte la tête de gondole.`);
-  const hu = g.P.map((q, i) => i).filter(i => !g.P[i].bot), info = []; if (hu.length > 1) info.push('Série : ' + hu.map(i => `${nameOf(i, g)} ${g.P[i].sw}`).join(' – ') + '.'); const hs = g.P.map((q, i) => [i, q.hd]).filter(a => a[1] > 0).sort((a, b) => b[1] - a[1])[0]; if (hs) info.push(`Pour équilibrer, ${nameOf(hs[0], g)} démarrera à -${hs[1]} %.`); if (role === 'solo') info.push(`Niveau des robots : ${level()} sur 20.`); $('einfo').textContent = info.join(' ');
+  const hu = g.P.map((q, i) => i).filter(i => !g.P[i].bot), info = []; if (hu.length > 1) info.push('Série : ' + hu.map(i => `${nameOf(i, g)} ${g.P[i].sw}`).join(' – ') + '.'); const hs = g.P.map((q, i) => [i, q.hd]).filter(a => a[1] > 0).sort((a, b) => b[1] - a[1])[0]; if (hs) info.push(`Pour équilibrer, ${nameOf(hs[0], g)} démarrera à -${hs[1]} %.`); if (role === 'solo') info.push(rec ? `Nouveau record : tu bats des robots de niveau ${D.top} sur 20.` : `Robots : niveau ${level()} sur 20.` + (D.top ? ` Ton record : ${D.top}.` : '')); $('einfo').textContent = info.join(' ');
   // chacun repart avec un titre
   const T = [['sm', 'Plus grosse claque', v => `-${v | 0} % d'un seul coup`], ['sf', 'Vol long-courrier', v => `${(v * 1.4) | 0} mètres de vol plané`], ['sp', 'Anguille', v => `${v} esquive${v > 1 ? 's' : ''} parfaite${v > 1 ? 's' : ''}`], ['sk', 'Chef de rayon', v => `${v} éjection${v > 1 ? 's' : ''}`], ['so', 'Main leste', v => `${v} coups placés`], ['ss', 'Increvable', v => `${v | 0} % encaissés`], ['sd', 'Meilleure vente', v => `${v | 0} % distribués`], ['sc', 'Abonné à la pince', v => `repêché ${v} fois`]], mx = T.map(([k]) => Math.max(1, ...g.P.map(q => q[k]))), used = new Set();
   const order = g.P.map((q, i) => i).sort((a, b) => (a === w) - (b === w)); const aw = []; for (const i of order) { let b = -1, bs = -1; T.forEach(([k], n) => { if (used.has(n) || !g.P[i][k] || (k === 'sc' && g.P[i][k] < 2)) return; const s = g.P[i][k] / mx[n] + (g.P[i][k] === mx[n] ? 1 : 0) + R() * .3; if (s > bs) { bs = s; b = n; } }); if (b >= 0) { used.add(b); aw.push([i, T[b][1], T[b][2](g.P[i][T[b][0]])]); } }
@@ -160,9 +161,11 @@ function startReplay() { for (const p of pend) clips.push({ sc: p.sc, txt: p.txt
 
 // ----- avancer d'une image -----
 const mindOf = f => { let m = minds.get(f.id); if (!m) minds.set(f.id, m = newMind()); return m; };
+// tout premier combat : les robots attendent qu'on ait trouvé comment courir et cogner
+const idle = i => i === 1 && (G.f % 300 < 3 || (G.rt > .5 && G.rt < .55)) ? 20 << 8 : (G.f + i * 37) % 130 < 4 ? B.J : 0;
 function inputs() {
   return G.P.map((f, i) => {
-    if (f.bot) return think(G, i, lvls.get(f.id) ?? .35, mindOf(f)); if (role === 'duo') return i === 0 ? (kb(K1) | gp(0)) | uiBits(0) : (kb(K2) | gp(1)) | uiBits(1);
+    if (f.bot) return role === 'solo' && tut !== null && tut < 2 && G.rd === 1 && G.rt < 11 && G.ph === PH.FIGHT ? idle(i) : think(G, i, lvls.get(f.id) ?? .35, mindOf(f)); if (role === 'duo') return i === 0 ? (kb(K1) | gp(0)) | uiBits(0) : (kb(K2) | gp(1)) | uiBits(1);
     if (role === 'solo') return i ? 0 : myBits(); if (f.id === myId) return myBits(); if (host) for (const q of host.g.values()) if (q.s === f.id) return q.away ? think(G, i, .35, mindOf(f)) : host.take(q, G.f + 1); return think(G, i, .35, mindOf(f));
   });
 }
@@ -219,8 +222,8 @@ const advance0 = dt => { const near = rp.F.length - 1 - rp.n, slow = near > 30 &
 setInterval(() => { if (document.hidden && host) { const n = performance.now(); advance(Math.min(1.1, (n - last) / 1000)); last = n; } }, 200);
 
 // ----- les bases, apprises en jouant pendant la toute première partie -----
-const TUT = [[touch ? 'Glisse ton pouce à gauche pour courir' : 'Cours avec Q et D, ou les flèches', null, f => Math.abs(f.vx) > 4], [touch ? 'Touche Frappe pour cogner' : 'Cogne avec J ou un clic', 'pA', f => f.so >= 2], [touch ? 'Saut : deux fois de suite pour aller plus haut' : 'Saute avec Espace, deux fois pour aller plus haut', 'pJ', f => f.jl < f.m.jumps], [touch ? 'Garde Frappe appuyé, puis relâche : ' : 'Garde J appuyé, puis relâche : ', 'pA', f => f.st === ST.SPEC], [touch ? 'Esquive : tu traverses les coups' : 'K : esquive, tu traverses les coups', 'pH', f => f.st === ST.DASH]];
-let tutT = 0; function tips(dt) { const e = $('tip'); if (tut === null || tut >= TUT.length || G.ph !== PH.FIGHT) { if (!e.hidden) { e.hidden = true; hint(null); } return; } const [t, b, ok] = TUT[tut], f = G.P[me]; if (e.hidden) { e.hidden = false; $('pa').style.opacity = 0; e.textContent = t + (tut === 3 ? CHARS[f.c].sig.toLowerCase() : ''); hint(b); tutT = 0; } tutT += dt; if (tutT > .9 && f?.al && ok(f)) { play.get(); tut++; e.hidden = true; hint(null); } }
+const TUT = [[touch ? 'Glisse ton pouce à gauche pour courir' : 'Cours avec Q et D, ou les flèches', null, f => Math.abs(f.vx) > 4], [touch ? 'Touche Frappe pour cogner' : 'Cogne avec J ou un clic', 'pA', f => f.so >= 2], [touch ? 'Touche Saut deux fois pour aller plus haut' : 'Saute avec Espace, deux fois pour aller plus haut', 'pJ', f => f.jl < f.m.jumps], [touch ? 'Garde Frappe appuyé, puis relâche : ' : 'Garde J appuyé, puis relâche : ', 'pA', f => f.st === ST.SPEC], [touch ? 'Esquive : tu traverses les coups' : 'K : esquive, tu traverses les coups', 'pH', f => f.st === ST.DASH]];
+let tutT = 0; function tips(dt) { const e = $('tip'); if (tut === null || tut >= TUT.length || G.ph !== PH.FIGHT || G.rt < 1.1) { if (!e.hidden) { e.hidden = true; hint(null); } return; } if (tutT < 0) { tutT += dt; return; } const [t, b, ok] = TUT[tut], f = G.P[me]; if (e.hidden) { e.hidden = false; $('pa').style.opacity = 0; e.textContent = t + (tut === 3 ? CHARS[f.c].sig.toLowerCase() : ''); hint(b); tutT = 0; } tutT += dt; if (tutT > .9 && f?.al && ok(f)) { play.get(); tut++; e.hidden = true; hint(null); } }
 const hint = b => ['pA', 'pJ', 'pH'].forEach(x => $(x).classList.toggle('hint', x === b));
 
 // ----- parties en ligne -----
@@ -257,13 +260,13 @@ function fail(t) { guest?.close(); guest = null; clearTimeout(joinT); tries = 0;
 
 // ----- accueil -----
 const cards = []; CHARS.forEach((c, i) => { const b = document.createElement('button'), cv = document.createElement('canvas'); cv.width = 148; cv.height = 180; b.append(cv, c.name); b.onclick = () => { Au.unlock(); play.ui(); D.c = i; save(); drawHome(); }; $('cls').append(b); cards.push([b, cv]); });
-function drawHome() { cards.forEach(([b, cv], i) => { b.classList.toggle('on', D.c === i); b.setAttribute('aria-pressed', D.c === i); A.mannequin(cv, i, 0, 0); }); const c = CHARS[D.c], s = $('sig'); s.textContent = ''; const b = document.createElement('b'); b.textContent = c.sig + '. '; s.append(b, c.txt); $('lvl').textContent = D.g ? `Robots (niveau ${level()} sur 20)` : 'Robots'; seg('nb', D.nb); $('snd').textContent = ['Son', 'Sans musique', 'Muet'][D.snd]; }
+function drawHome() { cards.forEach(([b, cv], i) => { b.classList.toggle('on', D.c === i); b.setAttribute('aria-pressed', D.c === i); A.mannequin(cv, i, 0, 0); }); const c = CHARS[D.c], s = $('sig'); s.textContent = ''; const b = document.createElement('b'); b.textContent = c.sig + '. '; s.append(b, c.txt); $('lvl').textContent = D.g ? `Robots (niveau ${level()})` : 'Robots'; seg('nb', D.nb); $('snd').textContent = ['Son', 'Sans musique', 'Muet'][D.snd]; }
 const seg = (id, v) => $(id).querySelectorAll('button').forEach(b => { b.classList.toggle('on', +b.dataset.n === v); b.setAttribute('aria-pressed', +b.dataset.n === v); });
 $('nb').onclick = e => { const n = +e.target.dataset.n; if (n) { D.nb = n; save(); seg('nb', n); play.ui(); } }; $('xb').onclick = e => { if (e.target.dataset.n) { D.xb = +e.target.dataset.n; save(); seg('xb', D.xb); play.ui(); } };
 $('solo').onclick = () => { Au.unlock(); solo(); }; $('duo').onclick = () => { Au.unlock(); duo(); }; $('online').onclick = () => { Au.unlock(); openRoom(); }; $('cancel').onclick = $('quit').onclick = () => { play.ui(); home(); }; $('join').onclick = () => { Au.unlock(); tries = 0; join(location.hash.slice(1)); };
 $('nick').oninput = () => { D.n = clean($('nick').value); save(); const f = G?.P.find(q => q.id === myId); if (f) f.nm = D.n; };
 $('snd').onclick = () => { D.snd = (D.snd + 1) % 3; save(); Au.unlock(); Au.setMode(D.snd); $('snd').textContent = ['Son', 'Sans musique', 'Muet'][D.snd]; }; Au.setMode(D.snd);
-EMO.forEach((t, i) => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { sendUi(16 + i); drop(false); }; $('emos').append(b); }); const drop = o => { $('drop').classList.toggle('open', o); $('mnu').setAttribute('aria-expanded', o); }; $('mnu').onclick = () => { play.ui(); drop(!$('drop').classList.contains('open')); };
+EMO.slice(0, 4).forEach((t, i) => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { sendUi(16 + i); drop(false); }; $('emos').append(b); }); const drop = o => { $('drop').classList.toggle('open', o); $('mnu').setAttribute('aria-expanded', o); }; $('mnu').onclick = () => { play.ui(); drop(!$('drop').classList.contains('open')); };
 const canShare = touch && !!navigator.share, shareT = canShare ? 'Envoyer le lien' : 'Copier le lien'; $('share').textContent = shareT; $('share').onclick = async () => { Au.unlock(); const url = $('link').value; try { if (canShare) return void await navigator.share({ title: 'Soldés', text: 'Viens te faire solder', url }); await navigator.clipboard.writeText(url); $('share').textContent = 'Lien copié'; setTimeout(() => $('share').textContent = shareT, 1800); } catch { $('link').select(); } };
 $('keys').textContent = touch ? 'Plus confortable avec le téléphone à l’horizontale.' : 'ZQSD ou flèches, Espace pour sauter, J ou clic pour frapper, K pour esquiver. À deux ici : ZQSD, F et G contre flèches, K et L. Les manettes marchent aussi.'; if (touch) { $('duo').hidden = true; }
 function route() { const h = location.hash.slice(1), j = /^[a-z0-9]{6}$/.test(h); $('gojoin').hidden = !j; $('go').hidden = $('optb').hidden = $('keys').hidden = j; $('hello').textContent = j ? 'Un rival t’attend dans le magasin. Choisis ton combattant et entre.' : 'Plus tes rivaux sont soldés, plus ils s’envolent. Le perdant de chaque manche choisit une promo.'; }

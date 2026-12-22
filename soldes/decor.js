@@ -1,6 +1,6 @@
 // Décors : un supermarché géant, peint une fois par arène puis glissé derrière la scène.
-import { INK, TAU, circ, ell, rr, poly, line, label } from './art.js?v=1';
-import { ARENAS, beltDir } from './sim.js?v=1';
+import { INK, TAU, circ, ell, rr, poly, line, label } from './art.js?v=2';
+import { ARENAS, beltDir } from './sim.js?v=2';
 const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 export const PAL = [
   { a: '#e4f6ee', b: '#a9dccd', haze: '#d3efe5', f1: '#f5fbf8', f2: '#d5ebe3', frame: '#ffffff', sign: '#0f7a5c', P: ['#58b368', '#f5d547', '#ffffff', '#e4574c', '#7cc7e8', '#f2a65a', '#9bd17a'] },

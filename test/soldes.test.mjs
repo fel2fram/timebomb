@@ -23,4 +23,11 @@ for (let c = 0; c < S.NC; c++) { const G = game([c % 6, (c + 1) % 6], c + 5), M 
 
 // 4. équilibre : face à un bien meilleur que lui, le faible gagne des manches
 { let w = 0, m = 0; for (let s = 0; s < 80; s++) { const G = play([s % 6, (s * 7 + 3) % 6], [.3, .7], s * 77 + 3); w += G.P[0].w; m++; } assert(w / m > 1.5, `le faible ne gagne que ${(w / m).toFixed(2)} manches par match`); }
+// 5. tant qu'on n'est pas assez soldé, tomber n'élimine pas : on marche dans le vide, la pince nous rattrape jusqu'à 60 %, puis une dernière fois
+{ const G = game([0, 1], 4); let claws = 0; while (G.ph !== S.PH.FIGHT) S.step(G, [0, 0]); for (let i = 0; i < 60 * 40 && G.P[0].al; i++) { G.P[1].inv = 9; S.step(G, [S.B.L, 0]); for (const e of G.ev) { if (e[0] === 'claw' && e[2] === 0) claws++; if (e[0] === 'ko' && e[2] === 0) assert(G.P[0].p >= S.TUNE.safe, `éjecté à ${G.P[0].p} %`); } } assert(!G.P[0].al && claws >= 4, `${claws} repêchages`); }
+
+// 6. un vrai débutant (il tape au hasard et ne sait pas revenir sur le plateau) s'amuse dès le premier match
+{ const { B, PH } = S, R = Math.random, clumsy = () => { let w = 0, b = 0; return G => { const f = G.P[0], o = G.P[1]; if (G.ph === PH.PICK) return G.f % 40 < 2 && f.h0 >= 0 && f.pk < 0 ? 1 << 8 : 0; if (G.ph !== PH.FIGHT) return 0; if ((w -= 1 / 60) > 0) return b & 3 | (G.f % 14 < 3 ? b & B.A : 0) | (w > .2 ? b & B.J : 0); w = .25 + R() * .5; const r = R(), to = o.x > f.x ? B.R : B.L; b = r < .5 ? to : r < .62 ? to ^ 3 : 0; if (R() < .5) b |= B.A; if (R() < .18) b |= B.J; return b; }; };
+  let first = 0, won = 0; const N = 80; for (let s = 0; s < N; s++) { const run = (L, stop) => { const G = game([s % 6, (s * 5 + 2) % 6], s * 91 + 5), me = clumsy(), M = newMind(); while (G.ph !== PH.PODIUM && !(stop && G.ph === PH.END)) S.step(G, [me(G), think(G, 1, L, M)]); return G; }; first += run(.04, true).win === 0; won += run(.7).P[0].w; }
+  assert(first / N > .6, `première manche gagnée ${first}/${N}`); assert(won / N > 1.1, `face à un fort, ${(won / N).toFixed(2)} manches par match`); }
 console.log('soldes : ok');

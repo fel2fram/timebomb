@@ -1,7 +1,7 @@
 // Réseau en étoile. L'hôte simule et envoie son état ; chaque invité envoie ses touches, datées image par image.
 // PeerJS d'abord (direct, rapide) ; Ably en secours si le réseau bloque le pair-à-pair, avec moins de messages.
 import { makeAblyPeer } from '../js/ably-peer.js?v=10';
-export const VER = 1;
+export const VER = 2;
 const ID = c => 'soldes1-fel2fram-' + c, qs = new URLSearchParams(location.search), PO = window.PEER_OPTS || { debug: 0 }, sleep = ms => new Promise(r => setTimeout(r, ms)), clock = () => performance.now();
 const script = src => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ko; document.head.append(s); });
 // pour les essais : window.NET_LAG = [délai ms, gigue ms, pertes %]

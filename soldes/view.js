@@ -1,5 +1,5 @@
 // Mise en scène : caméra, combattants animés, impacts, ralentis. Ne modifie jamais l'état du jeu.
-import * as S from './sim.js?v=1'; import * as A from './art.js?v=1'; import * as D from './decor.js?v=1';
+import * as S from './sim.js?v=2'; import * as A from './art.js?v=2'; import * as D from './decor.js?v=2';
 const { ST, PH } = S, { TAU, INK, circ, ell, rr, poly, line, burst } = A, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, k) => a + (b - a) * k, R = Math.random;
 const cv = document.getElementById('c'), g = cv.getContext('2d'); let W = 1, H = 1, dpr = 1;
 export const cam = { x: 0, y: 2, Z: 40, shake: 0, fin: null, flash: 0, t: 0, rect: null, low: 0 };

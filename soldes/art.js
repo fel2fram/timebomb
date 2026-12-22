@@ -1,5 +1,5 @@
 // Dessins de « Soldés », tous originaux et vectoriels. Unité : une unité du monde ; y vers le bas dans les repères locaux.
-import { MV, ST, CARDS, CI } from './sim.js?v=1';
+import { MV, ST, CARDS, CI } from './sim.js?v=2';
 export const TAU = Math.PI * 2, INK = '#2a1712';
 export const TEAM = ['#e4262c', '#1e6fe0', '#f59a00', '#14984f'], TEAMD = ['#a3141b', '#124a9c', '#b56b00', '#0b6a36'], TEAMN = ['rouge', 'bleu', 'orange', 'vert'];
 export const CRUMB = [['#d29a55', '#9c6630'], ['#e9a948', '#f7dda0'], ['#7b3b1d', '#8db33a'], ['#36c5c0', '#d99a4e', '#ff6fa0'], ['#fff6e8', '#e2a857', '#d92b3a'], ['#b23a6b', '#f0b3cb']];
