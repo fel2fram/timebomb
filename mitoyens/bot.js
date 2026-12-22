@@ -1,6 +1,6 @@
 // Associé robot. s va de 0 (lent, distrait) à 1 (rapide, optimise tout). Il passe par les mêmes ordres qu'un humain.
-import { N, Z, KD, SRV, NEED } from './data.js?v=2';
-import * as S from './sim.js?v=2';
+import { N, Z, KD, SRV, NEED } from './data.js?v=3';
+import * as S from './sim.js?v=3';
 const R = Math.random, { at, inMap, inLim, ROAD } = S;
 export const newMind = s => ({ s, w: 1 + R() * 2, tw: 0, q: [], z: 0 });
 const pitch = (G, x, y) => { const v = y - (G.cy + 1), u = x - (G.cx - 6); return ((u % 5) + 5) % 5 === 0 || ((v % 5) + 5) % 5 === 0; }; // quadrillage de blocs de 4 × 4

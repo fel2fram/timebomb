@@ -1,6 +1,6 @@
 // Mitoyens : le moteur. Une ville commune, des portefeuilles séparés : chaque bâtiment ne paie que celui qui l'a créé.
 // L'hôte fait tourner step() ; tout le monde peut recalculer derive() pour l'affichage.
-import { N, NN, BEAT, MONTH, TERM, NIGHT, Z, NEED, CITY, KD, SRV, GOAL, LIM, INF, JOBS, CARDS, CITIES, LVN } from './data.js?v=2';
+import { N, NN, BEAT, MONTH, TERM, NIGHT, Z, NEED, CITY, KD, SRV, GOAL, LIM, INF, JOBS, CARDS, CITIES, LVN } from './data.js?v=3';
 export const at = (x, y) => y * N + x, inMap = (x, y) => x >= 0 && y >= 0 && x < N && y < N, cl = (v, a, b) => v < a ? a : v > b ? b : v;
 export const ROAD = 4, RUB = 5; // couverture d'une case : 0 rien, 1-3 arbres, 4 route, 5 gravats
 export const rnd = G => { let t = G.rs = (G.rs + 0x6D2B79F5) | 0; t = Math.imul(t ^ t >>> 15, 1 | t); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -167,6 +167,7 @@ function grow(G) {
 }
 function month(G) {
   derive(G); const P = G.P; P.forEach(p => { let v = p.inc; if (p.m.int) v += Math.min(p.cash * p.m.int, p.inc * .6 + 20); p.cash += v; p.st.earn += v; p.st.earnT += v; });
+  if (P.length > 1) { const e = i => P[i]?.st.earnT || 0, b = P.map((_, i) => i).sort((x, y) => e(y) - e(x))[0]; if (b !== G.lead && e(b) > 20 && e(b) > e(G.lead ?? -1) * 1.04) { const a = G.lead ?? -1; G.lead = b; ev(G, 'lead', b, a); } } // la couronne du mandat
   let s = 0, w = 0; for (const b of G.B.values()) if (b.k === 'R' && b.l) { const h = Z.R.pop[b.l]; s += h * cl(33 + b.q * 1.02 - 5.2 * (G.lv - 1) - (b.on ? 0 : 28), 0, 100); w += h; } const bag = G.cr?.k === 'trash' ? G.cr.b.length * .7 : 0, tg = w ? s / w - bag + (won2(G, 'tour') ? 5 : 0) : 62; G.sat = cl(G.sat + (tg - G.sat) * .3, 0, 100);
   const av = P.reduce((q, p) => q + p.worth, 0) / (P.length || 1); for (const p of P) p.help = P.length > 1 ? cl(1 + .9 * (1 - p.worth / Math.max(60, av)), 1, 1.6) : 1 + Math.max(0, .25 - G.D) * 1.2; // coup de pouce à celui qui est derrière
   if ((G.t - G.tl) / 8 > (NOM[G.lv + 1] ?? 480) * 1.2 && P.length) G.goal = Math.min(G.goal, Math.max(G.pop, Math.round(G.goal * .982))); // une ville qui piétine voit son objectif baisser
@@ -227,7 +228,7 @@ function term(G) {
   if (!T.pr) return; const f = prog(G); if (!T.ra && !T.rv && f >= 1 && T.end - G.t > TERM * .28 && T.pr.s < 5) { T.rv = {}; T.re = G.t + 160; ev(G, 'raise?'); }
   if (T.rv && !T.ra) { const v = H.map(i => T.rv[i]); if (v.some(x => x === 0) || G.t > T.re) { T.ra = -1; T.rv = null; } else if (H.length && v.every(x => x === 1)) { T.rv = null; T.ups = (T.ups || 0) + 1; const r = T.pr; r.b = raised(r); r.s++; ev(G, 'raise'); } }
   if (G.t >= T.end) { const r = T.pr, v = cur(G, r.k), ok = v >= r.b, b = G.P.map((p, i) => [p.st.earnT, i]).sort((x, y) => y[0] - x[0])[0]; G.lastR = cl((G.pop + 40) / (G.pop0 + 40), 1.1, 6); G.D = cl(G.D + (ok ? .03 + .03 * r.s : f < .5 ? -.15 : -.09), .02, 1); // l'opposition se réveille quand tout va bien, et s'endort quand on peine
-    G.res = { n: T.n, ok, k: r.k, a: r.a, b: r.b, v, s: r.s, p0: G.pop0, p1: G.pop, best: b ? [b[1], Math.round(b[0])] : null, cr: G.lastC || 'fire', nm: G.name, lost: G.lostT, sat: Math.round(G.sat), tap: G.P.map(p => p.st.tap) }; if (ok) G.wins = (G.wins || 0) + 1; ev(G, 'vote', G.res); G.P.forEach((p, i) => { if (!ok) deal(G, i, 0, 2, 'v'); else { deal(G, i, Math.min(2, r.s - 1), 3, 'v'); if (r.s > 3) deal(G, i, r.s > 4 ? 2 : 1, 3, 'v'); } }); startTerm(G); }
+    G.res = { n: T.n, ok, k: r.k, a: r.a, b: r.b, v, s: r.s, p0: G.pop0, p1: G.pop, best: b ? [b[1], Math.round(b[0])] : null, cr: G.lastC || 'fire', nm: G.name, lost: G.lostT, sat: Math.round(G.sat), tap: G.P.map(p => p.st.tap) }; if (ok) G.wins = (G.wins || 0) + 1; if (b && G.P.length > 1) { const p = G.P[b[1]]; p.st.top = (p.st.top || 0) + 1; G.dp.add(b[1]); } ev(G, 'vote', G.res); G.P.forEach((p, i) => { if (!ok) deal(G, i, 0, 2, 'v'); else { deal(G, i, Math.min(2, r.s - 1), 3, 'v'); if (r.s > 3) deal(G, i, r.s > 4 ? 2 : 1, 3, 'v'); } }); startTerm(G); }
 }
 function deal(G, o, t, n, why) {
   const p = G.P[o], have = k => p.cards.filter(c => c === k).length + p.pick.reduce((s, q) => s + (q.o.includes(k) ? 1 : 0), 0), wet = coast(G), fit = CARDS.filter(c => have(c.k) < c.x && (!c.b || !KD[c.b].shore || wet) && (c.k !== 'mit' || G.P.length > 1) && (c.k !== 'big' || G.lv > 3)); const O = [];
@@ -330,7 +331,7 @@ function tap(G, o, p, c) {
 const bA = b => { const a = [b.id, b.k, b.x, b.y, b.w, b.o, b.l, b.v, b.g, Math.round(b.f * 10) / 10, b.br, Math.round(b.val), b.t, b.off | 0, b.ft | 0]; if (b.sh) a.push([b.fu, b.sh, b.vw || 0, b.by]); return a; };
 const bO = (a, o = {}) => { [o.id, o.k, o.x, o.y, o.w, o.o, o.l, o.v, o.g, o.f, o.br, o.val, o.t, o.off, o.ft] = a; if (a[15]) [o.fu, o.sh, o.vw, o.by] = a[15]; o.inc ??= 0; o.q ??= 0; o.on ??= 1; o.mit ??= 0; o.mx ??= 1; return o; };
 const enc = A => { let s = ''; for (let i = 0; i < A.length; i++) s += String.fromCharCode(48 + A[i]); return s; }, dec = s => Uint8Array.from(s, c => c.charCodeAt(0) - 48);
-const SC = ['t', 'lv', 'lim', 'goal', 'tl', 'sat', 'D', 'pop', 'jc', 'ji', 'term', 'cr', 'gd', 'won', 'pause', 'spd', 'short', 'wins'], HID = ['seed', 'rs', 'name', 'cx', 'cy', 'nid', 'plan', 'lastR', 'lastC', 'pop0', 'b0', 'lostT', 'hist', 'log', 'res'];
+const SC = ['t', 'lv', 'lim', 'goal', 'tl', 'sat', 'D', 'pop', 'jc', 'ji', 'term', 'cr', 'gd', 'won', 'pause', 'spd', 'short', 'wins', 'lead'], HID = ['seed', 'rs', 'name', 'cx', 'cy', 'nid', 'plan', 'lastR', 'lastC', 'pop0', 'b0', 'lostT', 'hist', 'log', 'res'];
 const pS = p => { const { m, by, mitn, ...q } = p; return { ...q, cash: Math.round(p.cash * 10) / 10, worth: Math.round(p.worth) }; };
 export function pack(G) { const o = { h: enc(G.h), r: enc(G.r), B: [...G.B.values()].map(bA), P: G.P.map(pS) }; for (const k of [...SC, ...HID]) if (G[k] !== undefined) o[k] = G[k]; return JSON.stringify(o); }
 export function unpack(s) {
