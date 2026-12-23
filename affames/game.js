@@ -71,29 +71,35 @@
   let peer = null, conn = null, lastRx = 0, buf = [], offset = null, evq = [], sendAt = 0, tries = 0, ackN = 0, ackF = '', dugL = [], dugK = '', retry = 0, pred = null;
   const PO = window.PEER_OPTS || {}, ID = c => 'affames-fel2fram-' + c, net = t => { if ($('net').textContent !== t) $('net').textContent = t; };
   const FAIL = "Connexion impossible. Un VPN ou un pare-feu d'entreprise peut bloquer le jeu : essaie en 4G ou sur un autre Wi-Fi.";
+  // relais de secours : même principe que PeerJS, mais tout passe par Ably quand la connexion directe est impossible
+  const qs = new URLSearchParams(location.search), relay = {}; let goodTr = null; const slow = () => conn?.tr === 'ably', dead = () => slow() ? 9000 : 3000;
+  const ably = c => relay[c] ||= (async () => { if (!window.ABLY_KEY || qs.has('p2p')) throw 0; const [{ makeAblyPeer }] = await Promise.all([import('../js/ably-peer.js?v=10'), window.AblyPubSub || new Promise((ok, no) => { const s = document.createElement('script'); s.src = '../vendor/ably-device.min.js?v=10'; s.onload = ok; s.onerror = no; document.head.append(s); })]); return makeAblyPeer({ Ably: window.AblyPubSub, key: window.ABLY_KEY, room: 'affames-' + c, clientId: 'c' + Math.random().toString(36).slice(2, 10) }); })().catch(e => { delete relay[c]; throw e; });
+  const direct = () => { if (qs.has('nop2p') || !window.Peer) throw 0; return window.Peer; };
   const closeNet = () => { const p = peer; peer = conn = null; p?.destroy(); buf = []; offset = null; pred = null; net(''); };
   const panel = id => { document.body.classList.toggle('sh', id === 'shop'); for (const p of ['home', 'wait', 'end', 'shop']) $(p).hidden = p !== id; $('menu').hidden = !id; if (id) letGo(); };
   function wait(text, link) { panel('wait'); $('wtext').textContent = text; $('link').hidden = $('share').hidden = $('alone').hidden = !link; if (link) $('link').value = link; }
   function host() {
-    closeNet(); const c = Array.from(crypto.getRandomValues(new Uint8Array(6)), v => 'abcdefghjkmnpqrstuvwxyz23456789'[v % 31]).join(''), p = peer = new Peer(ID(c), PO); wait('Ouverture de la partie…');
-    p.on('open', () => { if (p === peer && mode === 'menu') wait("Envoie ce lien à ton rival. La partie démarre dès qu'il la rejoint. Garde cette page ouverte.", location.href.split('#')[0] + '#' + c); });
-    p.on('connection', k => k.on('data', d => {
-      if (p !== peer || !d) return; if (d.v !== VER) { k.send({ old: 1 }); return; }
-      if (k !== conn) { if (conn?.open && performance.now() - lastRx < 4000) { k.send({ full: 1 }); setTimeout(() => k.close(), 500); return; }
+    closeNet(); const c = Array.from(crypto.getRandomValues(new Uint8Array(6)), v => 'abcdefghjkmnpqrstuvwxyz23456789'[v % 31]).join(''), tok = peer = { ps: [], destroy() { this.ps.forEach(p => p.destroy()); } }; let opened = 0, fails = 0; wait('Ouverture de la partie…');
+    const fail = () => { if (++fails > 1 && !opened && tok === peer && mode === 'menu') { closeNet(); wait(FAIL); } }, up = (p, tr) => { tok.ps.push(p);
+    p.on('open', () => { opened = 1; if (tok === peer && mode === 'menu') wait("Envoie ce lien à ton rival. La partie démarre dès qu'il la rejoint. Garde cette page ouverte.", location.href.split('#')[0] + '#' + c); });
+    p.on('connection', k => { k.tr = tr; k.on('data', d => {
+      if (tok !== peer || !d) return; if (d.v !== VER) { k.send({ old: 1 }); return; }
+      if (k !== conn) { if (conn?.open && performance.now() - lastRx < dead() + 1000) { k.send({ full: 1 }); setTimeout(() => k.close(), 500); return; }
         conn = k; const c2 = CLASSES[d.c] ? d.c : 3; if (mode !== 'host') start('host', [cls[0], c2]); else if (!G.heroes[1]) G.join(c2); else if (G.heroes[1].st === 2) { const h = G.heroes[1]; h.st = h.was || 0; h.inv = 2; if (!h.st) G.place(h, 1); } say('Ton rival est là', 1.6); }
       lastRx = performance.now(); if (d.i && G.heroes[1]) { const n = v => clamp(+v || 0, -1, 1); G.heroes[1].inp = { x: n(d.i.x), y: n(d.i.y), a: d.i.a ? 1 : 0, p: d.i.p | 0 }; if (d.s) G.ask(G.heroes[1], d.s); if (d.k) { ackF = d.k[0]; ackN = d.k[1] | 0; } } if (d.again && G.over) again();
-    }));
-    p.on('disconnected', () => setTimeout(() => { if (p === peer && !p.destroyed) p.reconnect(); }, 1500));
-    p.on('error', e => { console.warn(e.type); if (p === peer && mode === 'menu') { closeNet(); wait(FAIL); } });
+    }); });
+    p.on('disconnected', () => setTimeout(() => { if (tok === peer && !p.destroyed) try { p.reconnect(); } catch { } }, 1500));
+    p.on('error', e => { console.warn(tr, e.type); fail(); }); };
+    try { up(new (direct())(ID(c), PO), 'p2p'); } catch { fail(); } ably(c).then(P => { if (tok === peer) up(new P(ID(c)), 'ably'); }).catch(fail);
   }
-  function join(c) {
-    closeNet(); clearTimeout(retry); if (mode !== 'guest') wait('Connexion à la partie…'); const p = peer = new Peer(PO);
+  async function join(c) {
+    closeNet(); clearTimeout(retry); if (mode !== 'guest') wait('Connexion à la partie…'); const tr = goodTr || (tries % 2 ? 'ably' : 'p2p'), tok = peer = { destroy() { } }; let p; try { const P = tr === 'ably' ? await ably(c) : direct(); if (tok !== peer) return; p = peer = tr === 'ably' ? new P() : new P(PO); } catch { if (tok !== peer) return; peer = null; if (++tries < 6) join(c); else { stop(); wait(FAIL); } return; }
     const re = why => { if (p !== peer) return; closeNet(); if (++tries < 6) { if (mode === 'guest') net('Connexion perdue, nouvel essai…'); retry = setTimeout(() => join(c), 1500); } else { stop(); wait(why); } };
-    const to = setTimeout(() => re(FAIL), 12000);
-    p.on('open', () => { const k = conn = p.connect(ID(c), { reliable: false, serialization: 'json' });
+    const to = setTimeout(() => re(FAIL), tr === 'p2p' ? 7000 : 15000);
+    p.on('open', () => { const k = conn = p.connect(ID(c), { reliable: false, serialization: 'json' }); k.tr = tr;
       k.on('open', () => { k.send({ v: VER, c: cls[0], i: mine() }); });
       k.on('data', d => { if (k !== conn || !d) return; lastRx = performance.now(); if (d.full) { closeNet(); stop(); return wait('Cette partie est déjà complète. Crée la tienne depuis le menu.'); } if (d.old || (Array.isArray(d.h) && d.vr !== VER)) { closeNet(); stop(); return wait('Vous n’avez pas la même version du jeu. Rechargez la page tous les deux.'); } if (!Array.isArray(d.h) || !d.h[1]) return;
-        if (mode !== 'guest') { clearTimeout(to); tries = 0; start('guest'); }
+        if (mode !== 'guest') { clearTimeout(to); tries = 0; goodTr = tr; start('guest'); }
         const n = performance.now() / 1000, o = d.t - n; if (buf.length && d.t < buf.at(-1).t - 1) { buf = []; offset = null; } if (buf.length && d.t <= buf.at(-1).t && !d.w) return;
         offset = offset === null ? o : Math.max(offset - .0005, o); { const k = d.sd + ':' + d.f; if (k !== dugK) { dugK = k; dugL = []; } if (d.da <= dugL.length) { dugL = dugL.slice(0, d.da).concat(d.dug); } d.dug = dugL; } d.e.forEach(fx); buf.push(d); if (buf.length > 40) buf.shift(); });
       k.on('close', () => { clearTimeout(to); re("L'hôte a quitté la partie."); }); });
@@ -113,7 +119,7 @@
   const again = () => { if (mode === 'guest') conn?.send({ v: VER, again: 1 }); else { const c = G.heroes.map(h => h.c), away = G.heroes[1]?.st === 2; start(mode, c); if (away) { G.heroes[1].st = 2; } } };
   $('quit').onclick = $('cancel').onclick = $('back').onclick = toHome; $('again').onclick = again;
   $('solo').onclick = () => { audio(); start('solo', [cls[0]]); }; $('duo').onclick = () => { audio(); start('duo', [cls[0], (cls[0] + 3) % 4]); };
-  $('online').onclick = () => { audio(); host(); }; $('alone').onclick = () => start('host', [cls[0]]); $('join').onclick = () => { audio(); tries = 0; join(joinCode); };
+  $('online').onclick = () => { audio(); host(); }; $('alone').onclick = () => start('host', [cls[0]]); $('join').onclick = () => { audio(); tries = 0; goodTr = null; join(joinCode); };
   function enter() { const h = location.hash.slice(1); joinCode = /^[a-z0-9]{6}$/.test(h) ? h : null; $('gojoin').hidden = !joinCode; $('gonew').hidden = !!joinCode; $('lead').textContent = joinCode ? 'Un rival t’attend dans le donjon. Choisis ton héros et rejoins-le.' : 'La faim te ronge à chaque seconde. Clés, vivres et or sont à qui les ramasse le premier. Le plus riche gagne, à condition de survivre.'; panel('home'); }
   addEventListener('hashchange', () => { if (mode === 'menu') enter(); });
 
@@ -128,19 +134,19 @@
   function sim(now) {
     const dt = clamp((now - last) / 1000, 0, mode === 'host' ? 1.2 : .1); last = now;
     if (mode === 'guest') {
-      const i = $('menu').hidden ? mine() : { x: 0, y: 0, a: 0, p: taps[0] + taps[1] }; if (conn?.open && now - sendAt > 33) { sendAt = now; conn.send({ v: VER, c: cls[0], i, k: [dugK, dugL.length], s: view?.sh ? { f: view.f, q: req, r: rdy } : undefined }); }
-      net(now - lastRx > 2500 ? "En attente de l'hôte…" : '');
-      if (buf.length) { const t = now / 1000 + offset - .08; let j = buf.length - 1; while (j > 0 && buf[j].t > t) j--; const a = buf[j], b = buf[j + 1]; view = b ? mix(a, b, clamp((t - a.t) / (b.t - a.t), 0, 1)) : a; syncMap();
+      const i = $('menu').hidden ? mine() : { x: 0, y: 0, a: 0, p: taps[0] + taps[1] }; if (conn?.open && now - sendAt > (slow() ? 110 : 33)) { sendAt = now; conn.send({ v: VER, c: cls[0], i, k: [dugK, dugL.length], s: view?.sh ? { f: view.f, q: req, r: rdy } : undefined }); }
+      net(now - lastRx > dead() - 500 ? "En attente de l'hôte…" : '');
+      if (buf.length) { const t = now / 1000 + offset - (slow() ? .28 : .08); let j = buf.length - 1; while (j > 0 && buf[j].t > t) j--; const a = buf[j], b = buf[j + 1]; view = b ? mix(a, b, clamp((t - a.t) / (b.t - a.t), 0, 1)) : a; syncMap();
         // prédiction locale de son propre déplacement, recalée en douceur sur l'hôte
         const L = buf.at(-1), s = L.h[1]; if (s[8] || L.f !== view.f || L.w || s[19] & 4) pred = null; else { if (!pred || Math.hypot(pred.x - s[0], pred.y - s[1]) > 2) pred = { x: s[0], y: s[1], a: s[2] }; const px = pred.x, py = pred.y, o = L.h[0]; if (i.x || i.y) pred.ld = i; const I = s[19] & 8 && !(i.x || i.y) && pred.ld ? pred.ld : i; if (walk(map.g, pred, I, dt, speedOf(s[7], s[16], s[19]), L.ru.includes(RU.ICE))) pred.a = Math.atan2(I.y, I.x); else pred.a = s[2]; if (!o[8]) tie(pred, { x: o[0], y: o[1] }, px, py); const e = Math.min(1, dt * (i.x || i.y ? 2.5 : 9)); pred.x += (s[0] - pred.x) * e; pred.y += (s[1] - pred.y) * e;
           view = { ...view, h: view.h.map((h, k) => { if (k !== 1) return h; const r = h.slice(); r[0] = pred.x; r[1] = pred.y; r[2] = i.a ? s[2] : pred.a; r[11] = i.x || i.y ? 1 : 0; return r; }) }; } }
     } else if (G) {
-      const gone = mode === 'host' && G.heroes[1] && (!conn?.open || now - lastRx > 3000), h1 = G.heroes[1];
+      const gone = mode === 'host' && G.heroes[1] && (!conn?.open || now - lastRx > dead()), h1 = G.heroes[1];
       if (mode === 'host') { if (gone && h1.st !== 2) G.leave(h1); else if (!gone && h1?.st === 2 && conn?.open) { h1.st = h1.was || 0; if (!h1.st) G.place(h1, 1); } net(gone ? 'Ton rival est déconnecté. Il peut revenir avec le même lien.' : ''); }
       acc += dt;
       while (acc >= 1 / 30) { acc -= 1 / 30; G.heroes[0].inp = mode === 'duo' ? kb(0) : mine(); if (mode === 'duo') G.heroes[1].inp = kb(1); G.ev = []; G.step(); const e = G.ev; prev = cur; cur = G.snapshot(e); e.forEach(fx); if (mode === 'host') evq.push(...e); }
       view = mix(prev, cur, acc * 30); syncMap();
-      if (mode === 'host' && conn?.open && now - sendAt > 48) { sendAt = now; const o = G.heroes[1]; let m = cur.m, p = cur.p; if (o) { const near = q => Math.abs(q[2] - o.x) < 17 && Math.abs(q[3] - o.y) < 17; m = m.filter(q => near(q) || q[1] === 4).slice(0, 90); p = p.filter(near).slice(0, 110); } const da = ackF === cur.sd + ':' + cur.f ? Math.min(ackN, cur.dug.length) : 0; conn.send({ ...cur, vr: VER, m, p, da, dug: cur.dug.slice(da), e: evq.slice(-40) }); evq = []; }
+      if (mode === 'host' && conn?.open && now - sendAt > (slow() ? 150 : 48)) { sendAt = now; const o = G.heroes[1]; let m = cur.m, p = cur.p; if (o) { const near = q => Math.abs(q[2] - o.x) < 17 && Math.abs(q[3] - o.y) < 17; m = m.filter(q => near(q) || q[1] === 4).slice(0, 90); p = p.filter(near).slice(0, 110); } const da = ackF === cur.sd + ':' + cur.f ? Math.min(ackN, cur.dug.length) : 0; conn.send({ ...cur, vr: VER, m, p, da, dug: cur.dug.slice(da), e: evq.slice(-40) }); evq = []; }
     }
     if (view && !!view.w !== over) { over = !!view.w; if (over) { endText(); panel('end'); } else if (mode !== 'menu') panel(null); }
     if (view && view.sh && !view.w) { if (shopKey !== view.sd + ':' + view.f) buildShop(); drawShop(); } else if (shopKey) { shopKey = ''; if (!view?.w && mode !== 'menu') panel(null); }
