@@ -1,10 +1,10 @@
 // Mitoyens : la partie côté joueur. Rôles : home (ville de démonstration), host (fait tourner la ville), guest (reçoit ce qui change).
-import { N, NN, KD, Z, NEED, CITY, SRV, LVN, SEA, JOBS, CARDS, TIER, PRO, NEWS, nameOf, TERM, TICK, INF, YEAR } from './data.js?v=3';
-import * as S from './sim.js?v=3';
-import * as V from './view.js?v=3';
-import { think, newMind } from './bot.js?v=3';
-import { Host, Guest } from './net.js?v=3';
-import * as A from './audio.js?v=3';
+import { N, NN, KD, Z, NEED, CITY, SRV, LVN, SEA, JOBS, CARDS, TIER, PRO, NEWS, nameOf, TERM, TICK, INF, YEAR } from './data.js?v=4';
+import * as S from './sim.js?v=4';
+import * as V from './view.js?v=4';
+import { think, newMind } from './bot.js?v=4';
+import { Host, Guest } from './net.js?v=4';
+import * as A from './audio.js?v=4';
 const $ = id => document.getElementById(id), qs = new URLSearchParams(location.search), TEST = qs.has('test'), R = Math.random, { at, inMap, inLim, cl, ROAD } = S, one = a => a[R() * a.length | 0];
 const num = n => { n = Math.round(n); const a = Math.abs(n); return a >= 1e6 ? (n / 1e6).toFixed(a >= 1e7 ? 1 : 2).replace('.', ',') + ' M' : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f'); }, eur = n => num(n) + '\u00a0€', esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h !== undefined) e.innerHTML = h; return e; };
@@ -181,7 +181,8 @@ function shut() { modal = null; $('modal').hidden = true; $('modal').innerHTML =
 $('modal').addEventListener('pointerdown', e => { if (e.target === $('modal') && modal && !['gaz', 'vote', 'end', 'pick'].includes(modal.t)) shut(); });
 const sheet = (t, s, c = '') => el('div', 'pap sheet ' + c, `<h2>${t}</h2>${s ? `<p>${s}</p>` : ''}`);
 const vowT = q => q.k === 'sat' ? `${PRO.sat[0]} ${q.b} ${PRO.sat[1]}` : `${PRO[q.k][0]} ${num(q.b - q.a)} ${PRO[q.k][1]}`, RW = ['Un permis courant', 'Un permis rare', 'Un permis en or'], DF = ['Tranquille', 'Ambitieux', 'Osé'];
-function votes() { const T = G.term, d = el('div', 'vows'); if (!T.op) return d; T.op.forEach((q, i) => { const b = el('button', 'vw' + (T.vo[me] === i ? ' on' : ''), `<b>${vowT(q)}</b><small>${RW[Math.min(2, q.s - 1)]} à la clé pour chacun</small><span class="s">${IC.star.repeat(q.s)}<br>${DF[q.s - 1]}</span>`), who = Object.entries(T.vo).filter(([, v]) => v === i); if (who.length && G.P.length > 1) b.append(el('span', 'who', who.map(([o]) => `<i style="background:${V.COL[o % 6]}"></i>`).join(''))); b.onclick = () => { send({ a: 'v', n: i }); T.vo[me] = i; A.play.stamp(); fresh(); }; d.append(b); }); return d; }
+// choisir ferme tout de suite la fenêtre : seul, la ville est arrêtée tant qu'elle est ouverte
+function votes() { const T = G.term, d = el('div', 'vows'); if (!T.op) return d; T.op.forEach((q, i) => { const b = el('button', 'vw' + (T.vo[me] === i ? ' on' : ''), `<b>${vowT(q)}</b><small>${RW[Math.min(2, q.s - 1)]} à la clé pour chacun</small><span class="s">${IC.star.repeat(q.s)}<br>${DF[q.s - 1]}</span>`), who = Object.entries(T.vo).filter(([, v]) => v === i); if (who.length && G.P.length > 1) b.append(el('span', 'who', who.map(([o]) => `<i style="background:${V.COL[o % 6]}"></i>`).join(''))); b.onclick = () => { send({ a: 'v', n: i }); T.vo[me] = i; A.play.stamp(); shut(); if (humans() > 1 && G.P.some((p, o) => p.on && !p.bot && T.vo[o] === undefined)) flash('Vote enregistré, on attend les autres. Touche le panneau du haut pour changer d’avis.', 6); }; d.append(b); }); return d; }
 function fresh() { if (!modal) return; if (modal.t === 'vote' || modal.t === 'gaz') { const o = $('modal').querySelector('.vows'); if (o && G.term?.op) o.replaceWith(votes()); } }
 const mood2 = () => ['endormie', 'polie', 'agacée', 'coriace', 'féroce'][Math.min(4, G.D * 5 | 0)];
 const HEAD = { win: ['Promesse tenue, stupeur dans la commune', 'Le maire tient parole, une première', 'Réélu, l’équipe municipale promet de recommencer', 'Les urnes ont parlé : elles sont contentes'], top: ['Triomphe : même l’opposition applaudit', 'Du jamais-vu depuis la construction du lavoir', 'Pari fou, pari gagné'], lose: ['Promesse envolée, le maire évoque le vent', 'Raté de peu, assure celui qui a raté', 'L’opposition savoure, le maire relit ses notes', 'Le programme était surtout un programme'] }, CRN = { fire: l => l ? `L’incendie a touché ${l} bâtiments. Les pompiers rappellent qu’ils acceptent les coups de main.` : 'Aucun bâtiment perdu dans les flammes : les habitants avaient le seau facile.', bird: l => l ? 'Le pigeon géant a festoyé en centre-ville. La boulangerie porte plainte.' : 'Le pigeon géant est reparti le bec vide.', wind: l => l ? `La tornade a décoiffé ${l} bâtiments et tous les salons de coiffure.` : 'La tornade, repoussée à mains nues, boude au large.', trash: l => l ? 'Fin de la grève des éboueurs. L’odeur, elle, reste mobilisée.' : 'Grève des éboueurs : les habitants ont tout ramassé, les rats s’indignent.' };

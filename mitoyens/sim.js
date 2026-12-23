@@ -1,6 +1,6 @@
 // Mitoyens : le moteur. Une ville commune, des portefeuilles séparés : chaque bâtiment ne paie que celui qui l'a créé.
 // L'hôte fait tourner step() ; tout le monde peut recalculer derive() pour l'affichage.
-import { N, NN, BEAT, MONTH, TERM, NIGHT, Z, NEED, CITY, KD, SRV, GOAL, LIM, INF, JOBS, CARDS, CITIES, LVN } from './data.js?v=3';
+import { N, NN, BEAT, MONTH, TERM, NIGHT, Z, NEED, CITY, KD, SRV, GOAL, LIM, INF, JOBS, CARDS, CITIES, LVN } from './data.js?v=4';
 export const at = (x, y) => y * N + x, inMap = (x, y) => x >= 0 && y >= 0 && x < N && y < N, cl = (v, a, b) => v < a ? a : v > b ? b : v;
 export const ROAD = 4, RUB = 5; // couverture d'une case : 0 rien, 1-3 arbres, 4 route, 5 gravats
 export const rnd = G => { let t = G.rs = (G.rs + 0x6D2B79F5) | 0; t = Math.imul(t ^ t >>> 15, 1 | t); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
