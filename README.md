@@ -61,3 +61,12 @@ Ville à bâtir à plusieurs, de 1 à 4 : https://fel2fram.github.io/timebomb/mi
 - `data.js` : contenus et réglages ; `sim.js` : moteur, huit pas par seconde ; `bot.js` : associés robots ; `art.js` : tous les dessins, faits par le code ; `view.js` : affichage WebGL ; `net.js` : salle (PeerJS, puis Ably si le réseau bloque le P2P) ; `audio.js` : bruitages et musique ; `game.js` : commandes et fenêtres.
 - L'hôte simule et envoie les changements. S'il part, un invité peut continuer la ville. Chacun en garde une copie dans son navigateur.
 - Tests : `node test/mitoyens.test.mjs` (environ une minute). En local : `?test` expose `window.T`, `?p2p` et `?nop2p` forcent le transport.
+
+## Affamés (`affames/`)
+
+Donjon à deux en compétition, neuf étages jusqu'au trésor du Roi affamé : https://fel2fram.github.io/timebomb/affames/
+
+- Les deux héros partagent toujours le même cadre. Chacun garde ce qu'il ramasse.
+- Étage 1 sans règle, étages 2 à 6 avec une règle tirée au sort parmi dix, étages 7 et 8 avec deux règles déjà vues, étage 9 : le casse.
+- `sim.js` : cartes, monstres, pièges, combat ; `regles.js` : règles d'étage, armes, murs fissurés, objet maudit, remise des prix ; `art.js` : dessins ; `game.js` : affichage, commandes, réseau.
+- Tests : `node test/affames.test.mjs`.

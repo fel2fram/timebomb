@@ -1,0 +1,42 @@
+// Affamés : node test/affames.test.mjs
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const S = createRequire(import.meta.url)('../affames/sim.js'), { N, Game, R, spikes, BOX } = S, at = (x, y) => (y | 0) * N + (x | 0), tick = (G, s) => { for (let i = 0; i < s * 30; i++) { G.step(); G.ev = []; } };
+const floor = (rules, f = 4, ok = () => 1, n = 2) => { for (let s = 1; s < 400; s++) { const G = new Game(s * 7919, n > 1 ? [0, 3] : [0]); G.plan = Array(9).fill(rules); G.floor = f - 1; G.next(); if (ok(G)) { G.mons = []; G.nests.forEach(q => q.hp = 0); return G; } } throw Error('aucune carte pour ' + rules); };
+
+// 1. le programme d'une partie : neuf étages, cinq règles différentes, deux mélanges possibles, le casse à la fin
+for (let s = 0; s < 500; s++) for (const solo of [true, false]) { const p = S.plan(s * 31, solo); assert.equal(p.length, 9); assert.equal(p[0].length, 0); const five = p.slice(1, 6).flat(); assert.equal(new Set(five).size, 5); if (solo) assert(!five.includes(R.ROPE)); for (const q of [p[6], p[7]]) { assert.equal(q.length, 2); assert(S.fits(...q) && q.every(r => five.includes(r))); } assert.deepEqual([...p[8]], [R.HEIST]); }
+
+// 2. cartes : identiques pour l'hôte et l'invité, clés et sortie atteignables, pièges sur toute la largeur du couloir
+for (let s = 0; s < 60; s++) S.plan(s * 977, false).forEach((r, i) => { const a = S.makeMap(s * 977, i + 1, r), b = S.makeMap(s * 977, i + 1, JSON.parse(JSON.stringify(r))), k = m => JSON.stringify([[...m.g], m.items, m.traps, m.saws, m.slits, m.portals, m.rails, m.pivots, m.levers, m.blocks]); assert.equal(k(a), k(b)); assert(a.secrets.length >= 1); const sp = a.traps.filter(t => t.t !== 3); assert(sp.length >= 4, 'pas de couloir piégé'); });
+
+// 3. un couloir de pics laisse toujours une fenêtre pour passer, dans les deux sens, à la vitesse du héros le plus lent
+{ let n = 0; for (let s = 0; s < 40; s++) for (const f of [1, 5, 9]) { const m = S.makeMap(s * 131, f, []), ids = new Map(); m.traps.forEach(t => { if (t.t === 0) ids.set(t.id, [...(ids.get(t.id) || []), t]); }); for (const L of ids.values()) { const hz = new Set(L.map(t => t.y)).size < 3 && new Set(L.map(t => t.x)).size > 2, u = t => hz ? t.x : t.y, v = t => hz ? t.y : t.x, lo = Math.min(...L.map(u)), hi = Math.max(...L.map(u)), vs = [...new Set(L.map(v))]; if (vs.length !== 2) continue; const cell = new Map(L.map(t => [u(t) + ',' + v(t), t])), dt = 1 / 4.3;
+  for (const dir of [1, -1]) { let set = new Map(); let ok = false; const from = dir > 0 ? lo - 1 : hi + 1, to = dir > 0 ? hi + 1 : lo - 1; let cur = new Set(vs.map(w => from + ',' + w)); for (let k = 0; k < 120 && !ok; k++) { const t = k * dt, next = new Set(); for (const c of cur) { const [x, w] = c.split(',').map(Number); for (const [X, W] of [[x, w], [x + dir, w], [x - dir, w], [x, vs[0] + vs[1] - w]]) { if ((X - from) * dir < 0) continue; const q = cell.get(X + ',' + W); if (q && (spikes(t + dt, q) === 2 || spikes(t + dt * .5, q) === 2 || spikes(t + dt * 1.3, q) === 2)) continue; if (X === to) ok = true; next.add(X + ',' + W); } } cur = next; } assert(ok, `couloir infranchissable, étage ${f}`); n++; } } } assert(n > 100); }
+
+// 4. écran unique : l'un ne sème jamais l'autre, même par un portail ou en wagon
+{ const far = G => { const [a, b] = G.heroes; return Math.max(Math.abs(a.x - b.x) - BOX[0], Math.abs(a.y - b.y) - BOX[1]); };
+  { const G = floor([]); for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) for (let i = 0; i < 200; i++) { G.heroes.forEach(h => h.hp = h.max); G.heroes[0].inp = { x, y, a: 0, p: 0 }; G.heroes[1].inp = { x: -x, y: -y, a: 0, p: 0 }; G.step(); assert(far(G) < .3); } }
+  { const G = floor([R.PORT]), [a, b] = G.heroes, p = G.map.portals[0], q = G.map.portals[1]; a.x = p.x + .5; a.y = p.y + .5; b.x = a.x + 1; b.y = a.y; a.inv = b.inv = 9; G.step(); assert(Math.hypot(a.x - q.x - .5, a.y - q.y - .5) < 1 && far(G) <= 0, 'l’autre reste derrière le portail'); }
+  { const G = floor([R.RAIL]), [a, b] = G.heroes, c = G.carts[0]; a.x = b.x = c.x; a.y = c.y; b.y = c.y + 1.2; a.inv = b.inv = 99; for (let i = 0; i < 30 * 12; i++) { G.heroes.forEach(h => h.hp = h.max); G.step(); assert(far(G) < 1); } } }
+
+// 5. pics : un seul puni, celui qui est dessus au mauvais moment
+{ const G = floor([], 4, G => G.map.traps.some(t => !t.t)), [a, b] = G.heroes, t = G.map.traps.find(t => !t.t); G.map.saws = []; G.map.slits = []; b.x = G.map.start.x; b.y = G.map.start.y; a.x = t.x + .5; a.y = t.y + .5; a.inv = b.inv = 0; const h0 = [a.hp, b.hp]; for (let i = 0; i < 150; i++) { a.x = t.x + .5; a.y = t.y + .5; G.step(); } assert(a.hp < h0[0] - 60 && b.hp > h0[1] - 20); assert(a.s.trap >= 1 && !b.s.trap); }
+
+// 6. murs fissurés : une potion les ouvre, un coup normal non, un coup de marteau oui
+for (const how of ['coup', 'potion', 'marteau']) { const G = floor([]), h = G.heroes[0], s = G.map.secrets[0], k = G.map.blocks[s.b], [i, j] = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([i, j]) => G.map.g[at(k.x + i, k.y + j)] === 1 && !(k.x + i >= s.x && k.x + i < s.x + 3 && k.y + j >= s.y && k.y + j < s.y + 3)); h.x = k.x + .5 + i; h.y = k.y + .5 + j; h.a = Math.atan2(-j, -i); h.ld = [-i, -j]; if (how === 'marteau') { h.w = 0; h.wn = 5; } h.inp = { x: 0, y: 0, a: how === 'potion' ? 0 : 1, p: 0 }; h.pc = 0; if (how === 'potion') h.inp.p = 1; for (let n = 0; n < 20; n++) { h.inv = 9; G.step(); } assert.equal(G.map.g[at(k.x, k.y)] === 1, how !== 'coup', how); }
+
+// 7. objet maudit : il colle, puis passe à l'autre au contact ; une arme s'use et casse
+{ const G = floor([]), [a, b] = G.heroes; G.grabCurse(a, 0); b.x = a.x + 4; tick(G, .1); assert.equal(a.cu, 0); b.x = a.x; b.y = a.y; a.ct = 0; tick(G, .1); assert(a.cu === -1 && b.cu === 0); G.grabWeapon(a, 3); a.wn = 2; a.inp = { x: 0, y: 0, a: 1, p: 0 }; tick(G, 2); assert.equal(a.w, -1); }
+
+// 8. guerre : les deux camps se battent sans les héros ; réaction en chaîne : un tonneau en fait sauter d'autres ; ver : il creuse
+{ const G = floor([R.WAR]), o = G.map.rooms.find(o => o.w > 6 && o !== G.map.sr), a = G.spawn(0, o.cx - 1, o.cy + .5), b = G.spawn(1, o.cx + 1, o.cy + .5); G.heroes.forEach(h => { h.x = o.x + .5; h.y = o.y + .5; h.inv = 99; }); a.awake = b.awake = 1; tick(G, 5); assert(a.hp < a.max || b.hp < b.max || a.dead || b.dead); }
+{ const G = floor([R.CHAIN], 4, G => G.map.blocks.some((b, i) => b.k === 2 && G.map.blocks.some((c, j) => j !== i && c.k === 2 && Math.hypot(b.x - c.x, b.y - c.y) < 1.5))), B = G.map.blocks, i = B.findIndex((b, i) => b.k === 2 && B.some((c, j) => j !== i && c.k === 2 && Math.hypot(b.x - c.x, b.y - c.y) < 1.5)); const n = G.blk.filter(x => x > 0).length; G.hitBlock(at(B[i].x, B[i].y), 99, G.heroes[0]); tick(G, 2); assert(G.blk.filter(x => x > 0).length <= n - 2); }
+{ const G = floor([R.WORM]); for (let i = 0; i < 30 * 40; i++) { G.heroes.forEach(h => h.hp = h.max); G.step(); G.ev = []; } assert(G.dug.length > 5); for (const c of G.dug) assert(c % N > 1 && c % N < N - 2 && c > N * 2 && c < N * (N - 2)); }
+
+// 9. le casse : la sortie ne compte qu'avec le trésor, et la partie se termine
+{ const G = floor([R.HEIST], 9), [a, b] = G.heroes; tick(G, .3); assert(!G.over); a.x = b.x = G.tr.x; a.y = b.y = G.tr.y; a.inv = b.inv = 99; tick(G, .1); assert.equal(G.tr.by, 0); a.x = b.x = G.map.exit.x; a.y = b.y = G.map.exit.y; tick(G, .1); assert(G.won && G.over && a.tot >= 300); assert(G.snapshot().win); }
+
+// 10. remise des prix : jamais plus de trois titres, la prime va au bon
+{ const G = floor([]); const [a, b] = G.heroes; a.s.eat = 3; b.s.kill = 20; b.s.trap = 2; const g = [a.tot, b.tot]; G.openShop(); assert(G.aw.length <= 3 && G.aw.some(q => q[1] === 0) && G.aw.some(q => q[1] === 1)); assert.equal(a.tot + b.tot - g[0] - g[1], G.aw.reduce((s, q) => s + q[3], 0)); }
+console.log('affamés : ok');
