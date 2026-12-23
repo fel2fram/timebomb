@@ -2,7 +2,7 @@
 {
   const { N, FLOOR, DOOR, NEST, GATE, CLASSES, CRACK, SHOP, price, speedOf, spikes, sawAt, makeSpecies, makeMap, Game, walk, tie, clamp, RULES, R: RU, WEAP, CURSE, AWARD, LAST, tide } = Sim, $ = id => document.getElementById(id);
   const cv = $('c'), g = cv.getContext('2d'), touch = matchMedia('(pointer:coarse)').matches;
-  const VER = 4; let mode = 'menu', G = null, me = 0, cls = [0, 3], view = null, prev = null, cur = null, acc = 0, joinCode = null;
+  const VER = 5; let mode = 'menu', G = null, me = 0, cls = [0, 3], view = null, prev = null, cur = null, acc = 0, joinCode = null;
   try { const s = JSON.parse(localStorage.affames || '{}'); if (CLASSES[s.c]) cls[0] = s.c; } catch { }
 
   // ---------- menu des héros ----------
@@ -163,7 +163,7 @@
     document.querySelectorAll('#shops .rd').forEach(b => b.onclick = () => { audio(); if (mode === 'guest') rdy = 1; else G.heroes[+b.dataset.i].rd = 1; });
   }
   function drawShop() {
-    const v = view; txt($('shead'), `Étage ${v.f} terminé`); const aw = (v.aw || []).map(([n, i, q, p]) => `<div class="a${i}"><b>${AWARD[n].name}</b><i>+${p} or</i><span>${name(i)} : ${AWARD[n].t(q)}</span></div>`).join(''); if ($('aw').dataset.h !== aw) { $('aw').dataset.h = aw; $('aw').innerHTML = aw; } const o = v.h[1 - me];
+    const v = view; txt($('shead'), `Étage ${v.f} terminé`); const aw = (v.aw || []).map(([n, i, q, p]) => `<div class="a${i}"><b>${AWARD[n].name}</b><i${p ? '' : ' class="no"'}>${p ? `+${p} or` : 'La honte'}</i><span>${name(i)} : ${AWARD[n].t(q)}</span></div>`).join(''); if ($('aw').dataset.h !== aw) { $('aw').dataset.h = aw; $('aw').innerHTML = aw; } const o = v.h[1 - me];
     txt($('sinfo'), v.h.length > 1 ? `Dépenser ne baisse pas ton score. ${mode !== 'duo' && o && o[8] !== 2 ? (o[18] ? name(1 - me) + ' est prêt. ' : name(1 - me) + ' fait ses courses. ') : ''}Départ dans ${v.sh} s.` : 'Prends ton temps, la faim attend dehors.');
     own().forEach(i => { const h = v.h[i], S = document.querySelector('#shops .s' + i), r = h[18] || (mode === 'guest' && rdy); txt(S.querySelector('h3'), `${name(i)} : ${h[13]} or à dépenser`);
       S.querySelectorAll('.goods button').forEach((b, u) => { const n = h[16][u], full = n >= SHOP[u].max, p = price(u, n); txt(b.querySelector('i'), n && !SHOP[u].flat ? ' ' + n : ''); txt(b.querySelector('em'), full ? 'Max' : p + ' or'); b.disabled = !!r || full || h[13] < p; });
@@ -249,7 +249,7 @@
     Q.sort((a, b) => a[0] - b[0]).forEach(q => q[1]());
     for (const a of arcs) at(a.x, a.y - .35, () => { g.rotate(a.a); g.strokeStyle = '#fff'; g.globalAlpha = a.l / .14; g.lineWidth = .12; g.beginPath(); if (a.w) { g.moveTo(0, 0); g.lineTo(a.w, 0); } else g.arc(-.5, 0, a.r || 1, -.9, .9); g.stroke(); });
     for (const b of booms) { const k = 1 - b.l / .32; g.globalAlpha = 1 - k; Art.circ(g, b.x, b.y, b.r * (.4 + k * .6), '#ff9a4a90'); Art.circ(g, b.x, b.y, b.r * (.25 + k * .4), '#fff2c0a0'); g.globalAlpha = 1; } booms = booms.filter(b => (b.l -= dt) > 0); arcs = arcs.filter(a => (a.l -= dt) > 0);
-    for (const o of v.p) if (on(o[2], o[3])) at(o[2], o[3] - .35, () => { g.rotate(o[1] === 0 || o[1] === 5 ? time * 18 : o[4]); g.scale(1.2, 1.2); Art.shot(g, o[1]); });
+    for (const o of v.p) if (on(o[2], o[3])) at(o[2], o[3] - .35, () => { g.rotate([0, 5, 8, 10].includes(o[1]) ? time * 18 : o[4]); g.scale(1.2, 1.2); Art.shot(g, o[1]); });
     for (const t of torches) if (on(t.x, t.y)) at(t.x, t.y, () => { g.fillStyle = '#4b2f1c'; g.fillRect(-.05, 0, .1, .3); const f = Math.sin(time * 11 + t.s) * .04; g.fillStyle = '#ff8b2c'; g.beginPath(); g.ellipse(0, -.1, .12, .2 + f, 0, 0, 7); g.fill(); g.fillStyle = '#ffe08a'; g.beginPath(); g.ellipse(0, -.05, .06, .11 + f, 0, 0, 7); g.fill(); });
     parts = parts.filter(p => (p.l -= dt) > 0); for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vz -= 9 * dt; p.z = Math.max(0, p.z + p.vz * dt); g.globalAlpha = Math.min(1, p.l * 3); g.fillStyle = p.c; g.fillRect(p.x - .05, p.y - p.z - .05, .1, .1); } g.globalAlpha = 1;
     // obscurité trouée par les lumières

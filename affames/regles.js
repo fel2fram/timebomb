@@ -7,7 +7,7 @@
   const RULES = [
     { name: 'Portails', txt: 'Deux portails de même couleur sont reliés. Tout y passe, et l’autre joueur est aspiré avec toi.' },
     { name: 'Guerre des espèces', txt: 'Les oranges et les violets se détestent. Attire les uns chez les autres.' },
-    { name: 'Ver foreur', txt: 'Il creuse les murs pour te trouver. Fais-lui ouvrir ce que tu veux.' },
+    { name: 'Ver foreur', txt: 'Il creuse les murs pour te trouver. Il tourne mal : esquive-le, ou frappe-le pour le chasser.' },
     { name: 'Patinoire', txt: 'Tout glisse, et tu peux pousser l’autre.' },
     { name: 'Enchaînés', txt: 'Une corde vous relie. Tendue, elle fauche les monstres.' },
     { name: 'Marée', txt: 'Les salles basses se noient à marée haute. Certaines grilles ne s’ouvrent qu’à ce moment-là.' },
@@ -30,8 +30,8 @@
 
   // ----- armes trouvées par terre : elles remplacent l'attaque du héros, puis cassent -----
   const WEAP = [
-    { name: 'Marteau', uses: 24, rate: .62, dmg: 62, reach: 1.75, cone: -.1, push: 11 }, { name: 'Boomerang', uses: 32, rate: .5, dmg: 26 }, { name: 'Tromblon', uses: 20, rate: .72, dmg: 15 },
-    { name: 'Lance', uses: 38, rate: .34, dmg: 34, reach: 2.9, cone: .93, push: 3 }, { name: 'Poêle à frire', uses: 42, rate: .4, dmg: 30, reach: 1.45, cone: .1, push: 8 }
+    { name: 'Marteau', uses: 24, rate: .62, dmg: 62, reach: 1.75, cone: -.1, push: 11, v: 11, far: .75 }, { name: 'Boomerang', uses: 32, rate: .5, dmg: 26 }, { name: 'Tromblon', uses: 20, rate: .72, dmg: 23 },
+    { name: 'Lance', uses: 38, rate: .34, dmg: 46, reach: 2.9, cone: .72, push: 3, v: 17, far: .85 }, { name: 'Poêle à frire', uses: 42, rate: .4, dmg: 30, reach: 1.45, cone: .1, push: 8, v: 13, far: .85 }
   ];
   // ----- l'objet maudit : une force énorme, un défaut énorme, et il colle à qui touche son porteur -----
   const CURSE = [
@@ -108,7 +108,7 @@
   // ----- mise en place d'un étage -----
   P.setRules = function () {
     const m = this.map, h = r => m.rules.includes(r); this.rl = m.rules; this.dug = []; this.blk = m.blocks.map(b => b.hp); this.fuse = []; this.t0 = this.t; this.lv = m.levers.map(() => 0); this.pvS = 0; this.pvT = 20; this.pvc = m.pivots.map(() => 0); this.tr = m.tres ? { x: m.tres.x, y: m.tres.y, by: -1, on: 0 } : null;
-    this.carts = m.rails.map((_, r) => ({ r, s: 0, d: 0, w: 4 + r * 3, x: 0, y: 0, a: 0 })); this.worm = h(WORM) ? { st: 0, t: 7, x: 0, y: 0, a: 0, seg: [], hp: 0, max: 200 * this.scale } : null; this.aw = null;
+    this.carts = m.rails.map((_, r) => ({ r, s: 0, d: 0, w: 4 + r * 3, x: 0, y: 0, a: 0 })); this.worm = h(WORM) ? { st: 0, t: 12, x: 0, y: 0, a: 0, seg: [], hp: 0, max: 130 * this.scale } : null; this.aw = null;
     this.heroes.forEach((q, i) => q.i = i); for (const q of this.heroes) { q.s = { eat: 0, trap: 0, kill: 0, ouch: 0, run: 0, brk: 0, lost: 0, gold: 0, curse: 0, wet: 0, pot: 0 }; q.ride = -1; q.rl = 0; q.pt = -1; q.vx = q.vy = 0; } this.placeCarts(); this.stepPivots(0);
   };
   const bitsOf = (G, h) => (h.dk > 0 ? 1 : 0) + (h.slow > 0 ? 2 : 0) + (h.ride >= 0 ? 4 : 0) + (h.cu === 1 ? 8 : 0) + (G.tr && G.tr.by === G.heroes.indexOf(h) ? 16 : 0) + (G.wet(h) ? 32 : 0);
@@ -134,7 +134,9 @@
   P.strike = function (h, a, pow) { // rend faux si le héros se bat à sa façon
     if (h.w < 0) return false; const W = WEAP[h.w], cx = Math.cos(a), cy = Math.sin(a), d = W.dmg * pow; h.cd = W.rate * Math.pow(.91, h.up[3]) * (h.cu === 3 ? .5 : 1);
     if (h.w === 1) this.shots.push({ id: this.id++, k: 5, x: h.x + cx * .3, y: h.y + cy * .3, vx: cx * 12, vy: cy * 12, l: 4, d, by: h, bk: 0, t: 0, hit: [] });
-    else if (h.w === 2) { for (let i = 0; i < 7; i++) { const e = a + (i - 3) * .11; this.shots.push({ id: this.id++, k: 6, x: h.x + cx * .3, y: h.y + cy * .3, vx: Math.cos(e) * 15, vy: Math.sin(e) * 15, l: .32, d, by: h }); } this.shove(h, -cx * 5, -cy * 5); }
+    else if (h.w === 2) { for (let i = 0; i < 7; i++) { const e = a + (i - 3) * .11; this.shots.push({ id: this.id++, k: 6, x: h.x + cx * .3, y: h.y + cy * .3, vx: Math.cos(e) * 15, vy: Math.sin(e) * 15, l: .5, d, by: h }); } this.shove(h, -cx * 5, -cy * 5); }
+    else if (!this.mons.some(m => hyp(m.x - h.x, m.y - h.y) < Math.min(W.reach, 1.9) + m.r) && !this.nests.some(n => n.hp > 0 && hyp(n.x + .5 - h.x, n.y + .5 - h.y) < W.reach + .5) && this.map.g[at(h.x + cx * .9, h.y + cy * .9)] <= S.GATE && !(h.w === 4 && this.shots.some(s => s.foe && hyp(s.x - h.x, s.y - h.y) < 1.9)))
+      this.shots.push({ id: this.id++, k: [8, 0, 0, 9, 10][h.w], x: h.x + cx * .3, y: h.y + cy * .3, vx: cx * W.v, vy: cy * W.v, l: .85, d: d * W.far, by: h, hit: [], bn: 2 }); // personne à portée : l'arme se lance et traverse les monstres
     else {
       for (const m of this.mons) { const dx = m.x - h.x, dy = m.y - h.y, e = hyp(dx, dy) || 1; if (e < W.reach + m.r && (dx * cx + dy * cy) / e > (e < .9 ? 0 : W.cone)) { this.hurtMon(m, d, h, cx * W.push, cy * W.push); if (h.w === 4 && m.dead && !m.mini && Math.random() < .16) this.drop(0, m.x, m.y); } }
       for (const n of this.nests) { const dx = n.x + .5 - h.x, dy = n.y + .5 - h.y, e = hyp(dx, dy); if (n.hp > 0 && e < W.reach + .5 && (dx * cx + dy * cy) / e > .3) this.hurtNest(n, d, h); }
@@ -152,21 +154,21 @@
   P.grabCurse = function (h, k) { h.cu = k; h.ct = 3; this.fx('maudit', h.x, h.y, this.heroes.indexOf(h) * 10 + k); };
 
   // ----- le ver : sous terre, il gronde ; en surface, il creuse vers un héros -----
-  P.hurtWorm = function (d, by) { const w = this.worm; if (!w || w.st !== 2) return; w.hp -= d; w.hurt = .12; if (w.hp > 0) return; w.st = 0; w.t = 16; this.fx('ver', w.x, w.y, 2); for (const p of this.free(w.x, w.y, 2, 8)) this.drop(1, p.x, p.y, 10); if (by) by.kills++; };
+  P.hurtWorm = function (d, by) { const w = this.worm; if (!w || w.st !== 2) return; w.hp -= d; w.hurt = .12; if (w.hp > 0) return; w.st = 0; w.t = 30; this.fx('ver', w.x, w.y, 2); for (const p of this.free(w.x, w.y, 2, 8)) this.drop(1, p.x, p.y, 10); if (by) by.kills++; };
   P.dig = function (x, y) {
     const c = at(x, y), g = this.map.g, v = g[c]; if (x < 2 || y < 2 || x >= N - 2 || y >= N - 2 || v === FLOOR) return;
     if (v === WALL) { this.dug.push(c); g[c] = FLOOR; } else if (v === DOOR || v === GATE) { const d = this.doors.find(d => at(d.x, d.y) === c); if (d) { d.on = 0; g[c] = FLOOR; } } else if (v === NEST) { const n = this.nests.find(n => at(n.x, n.y) === c); if (n) this.hurtNest(n, 1e6); } else this.hitBlock(c, 1e4, null, 1);
   };
   P.stepWorm = function (dt) {
     const w = this.worm, L = this.live; if (!w || !L.length) return; w.t -= dt; w.hurt = Math.max(0, (w.hurt || 0) - dt);
-    if (w.st === 0) { if (w.t > 0) return; const T = L[Math.random() * L.length | 0]; let a = 0, x = 0, y = 0; for (let k = 0; k < 40; k++) { a = Math.random() * 6.283; x = T.x + Math.cos(a) * 8; y = T.y + Math.sin(a) * 8; if (x > 4 && y > 4 && x < N - 4 && y < N - 4) break; } Object.assign(w, { st: 1, t: 1.4, x: clamp(x, 4, N - 4), y: clamp(y, 4, N - 4), tg: T, hp: w.max, seg: [] }); w.a = Math.atan2(T.y - w.y, T.x - w.x); this.fx('ver', w.x, w.y, 0); return; }
-    if (w.st === 1) { if (w.t <= 0) { w.st = 2; w.t = 11; this.fx('ver', w.x, w.y, 1); } return; }
-    if (w.t <= 0) { w.st = 0; w.t = 7 + Math.random() * 4; this.fx('ver', w.x, w.y, 1); return; }
-    if (w.tg.st) w.tg = L[0]; const T = w.tg, e = Math.atan2(T.y - w.y, T.x - w.x) - w.a, v = 3.7 + this.floor * .08; w.a += clamp(Math.atan2(Math.sin(e), Math.cos(e)), -2 * dt, 2 * dt); w.x = clamp(w.x + Math.cos(w.a) * v * dt, 3, N - 3); w.y = clamp(w.y + Math.sin(w.a) * v * dt, 3, N - 3);
+    if (w.st === 0) { if (w.t > 0) return; const T = L[Math.random() * L.length | 0]; let a = 0, x = 0, y = 0; for (let k = 0; k < 40; k++) { a = Math.random() * 6.283; x = T.x + Math.cos(a) * 8; y = T.y + Math.sin(a) * 8; if (x > 4 && y > 4 && x < N - 4 && y < N - 4) break; } Object.assign(w, { st: 1, t: 2, x: clamp(x, 4, N - 4), y: clamp(y, 4, N - 4), tg: T, hp: w.max, seg: [] }); w.a = Math.atan2(T.y - w.y, T.x - w.x); this.fx('ver', w.x, w.y, 0); return; }
+    if (w.st === 1) { if (w.t <= 0) { w.st = 2; w.t = 7; this.fx('ver', w.x, w.y, 1); } return; }
+    if (w.t <= 0) { w.st = 0; w.t = 13 + Math.random() * 5; this.fx('ver', w.x, w.y, 1); return; }
+    if (w.tg.st) w.tg = L[0]; const T = w.tg, e = Math.atan2(T.y - w.y, T.x - w.x) - w.a, v = 3.3; w.a += clamp(Math.atan2(Math.sin(e), Math.cos(e)), -1.6 * dt, 1.6 * dt); w.x = clamp(w.x + Math.cos(w.a) * v * dt, 3, N - 3); w.y = clamp(w.y + Math.sin(w.a) * v * dt, 3, N - 3);
     const q = w.seg[0]; if (!q || hyp(q[0] - w.x, q[1] - w.y) > .55) { w.seg.unshift([r2(w.x), r2(w.y)]); if (w.seg.length > 9) w.seg.pop(); }
     for (const [i, j] of [[0, 0], [.62, 0], [-.62, 0], [0, .62], [0, -.62], [.45, .45], [-.45, .45], [.45, -.45], [-.45, -.45]]) this.dig(w.x + i | 0, w.y + j | 0);
     for (const m of this.mons) if (!m.dead && w.seg.some(s => hyp(s[0] - m.x, s[1] - m.y) < .7 + m.r)) this.hurtMon(m, m.t === 4 ? 90 * dt : 1e5, null);
-    for (const h of L) if (w.seg.some((s, i) => hyp(s[0] - h.x, s[1] - h.y) < (i ? .75 : .95)) && !(h.inv > 0)) { this.hurtHero(h, 38); h.inv = .8; const d = hyp(h.x - w.x, h.y - w.y) || 1; this.shove(h, (h.x - w.x) / d * 9, (h.y - w.y) / d * 9); }
+    for (const h of L) if (w.seg.some((s, i) => hyp(s[0] - h.x, s[1] - h.y) < (i ? .5 : .85)) && !(h.inv > 0)) { this.hurtHero(h, 24); h.inv = 1.3; const d = hyp(h.x - w.x, h.y - w.y) || 1; this.shove(h, (h.x - w.x) / d * 9, (h.y - w.y) / d * 9); }
   };
 
   // ----- wagonnets -----
@@ -221,13 +223,14 @@
 
   // ----- remise des prix -----
   const AWARD = [
-    { k: 'eat', name: 'Plus gros mangeur', min: 1, t: v => v > 1 ? `${v} repas` : 'un repas' }, { k: 'trap', name: 'Aimant à pièges', min: 1, t: v => v > 1 ? `${v} pièges` : 'un piège' }, { k: 'kill', name: 'Boucher de l’étage', min: 5, t: v => `${v} monstres` },
-    { k: 'ouch', name: 'Punching-ball', min: 60, t: v => `${v} points de vie perdus` }, { k: 'run', name: 'Marathonien', min: 60, t: v => `${v} cases parcourues` }, { k: 'brk', name: 'Démolisseur', min: 2, t: v => `${v} murs, nids et tonneaux` },
-    { k: 'lost', name: 'Panier percé', min: 5, t: v => `${v} or perdus` }, { k: 'gold', name: 'Radin de l’étage', min: 30, t: v => `${v} or ramassés` }, { k: 'curse', name: 'Porte-malheur', min: 15, t: v => `${v} s avec l’objet maudit` }, { k: 'wet', name: 'Éponge', min: 4, t: v => `${v} s sous l’eau` }, { k: 'pot', name: 'Artificier', min: 2, t: v => `${v} potions lancées` }
+    { k: 'eat', name: 'Plus gros mangeur', min: 1, t: v => v > 1 ? `${v} repas` : 'un repas' }, { k: 'trap', bad: 1, name: 'Aimant à pièges', min: 1, t: v => v > 1 ? `${v} pièges` : 'un piège' }, { k: 'kill', name: 'Boucher de l’étage', min: 5, t: v => `${v} monstres` },
+    { k: 'ouch', bad: 1, name: 'Punching-ball', min: 60, t: v => `${v} points de vie perdus` }, { k: 'run', name: 'Marathonien', min: 60, t: v => `${v} cases parcourues` }, { k: 'brk', name: 'Démolisseur', min: 2, t: v => `${v} murs, nids et tonneaux` },
+    { k: 'lost', bad: 1, name: 'Panier percé', min: 5, t: v => `${v} or perdus` }, { k: 'gold', name: 'Radin de l’étage', min: 30, t: v => `${v} or ramassés` }, { k: 'curse', bad: 1, name: 'Porte-malheur', min: 15, t: v => `${v} s avec l’objet maudit` }, { k: 'wet', bad: 1, name: 'Éponge', min: 4, t: v => `${v} s sous l’eau` }, { k: 'pot', name: 'Artificier', min: 2, t: v => `${v} potions lancées` }
   ];
   P.awards = function () { // trois titres ; à deux, chacun repart avec au moins un s'il l'a mérité
     const H = this.heroes.map((h, i) => [h, i]).filter(([h]) => h.st !== 2), L = []; AWARD.forEach((A, n) => { const v = H.map(([h, i]) => [Math.round(h.s[A.k]), i]).sort((a, b) => b[0] - a[0]); if (v[0][0] < A.min || (v[1] && v[0][0] === v[1][0])) return; L.push({ n, i: v[0][1], v: v[0][0], w: (v[1] ? v[0][0] / (v[1][0] + A.min) : v[0][0] / A.min / 8) + Math.random() * .4 }); });
-    L.sort((a, b) => b.w - a.w); const out = []; for (const [, i] of H) { const q = L.find(q => q.i === i); if (q) out.push(q); } for (const q of L) if (out.length < 3 && !out.includes(q)) out.push(q); const prime = 10 + 5 * this.floor; this.aw = out.slice(0, 3).map(q => { this.earn(this.heroes[q.i], prime); return [q.n, q.i, q.v, prime]; });
+    L.sort((a, b) => b.w - a.w); const out = [], good = L.filter(q => !AWARD[q.n].bad), add = q => { if (q && out.length < 3 && !out.includes(q)) out.push(q); }; for (const [, i] of H) add(good.find(q => q.i === i)); add(L.find(q => AWARD[q.n].bad)); good.forEach(add); // un titre honteux au plus, et il ne rapporte rien
+    const prime = 10 + 5 * this.floor; this.aw = out.map(q => { const p = AWARD[q.n].bad ? 0 : prime; if (p) this.earn(this.heroes[q.i], p); return [q.n, q.i, q.v, p]; });
   };
   P.rulesView = function (o) {
     o.ru = this.rl; o.tt = r2(this.t - this.t0); o.bl = this.blk.map(b => b > 0 ? 1 : 0).join(''); o.dug = this.dug; o.pv = this.pvc.join(''); o.ct = this.carts.map(c => [r2(c.x), r2(c.y), r2(c.a), c.d ? 1 : 0]); o.lv = this.lv.join('');
