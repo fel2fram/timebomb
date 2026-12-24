@@ -218,12 +218,12 @@ addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.pre
 // ---------- menus ----------
 $('how').textContent = touch ? 'Glisse le doigt pour nager. Élan : foncer sans être blessé. Reste près d’une alliée à terre pour la ranimer.'
   : 'ZQSD, flèches ou souris maintenue pour nager. Espace : élan. G : atelier. M : carte. E : signaler. Reste près d’une alliée à terre pour la ranimer.';
-const hashCode = () => (/^#([a-z0-9]{4,12})$/.exec(location.hash) || [])[1];
+const hashCode = () => Mots.lire(location.hash) || (/^#([a-z0-9]{4,12})$/.exec(location.hash) || [])[1];
 if (hashCode()) $('play').textContent = 'Rejoindre la partie';
 $('play').onclick = () => {
   audio(); myName = clean($('name').value) || 'Rosace ' + (10 + (parseInt(me.slice(0, 4), 36) || 0) % 90); store.set(localStorage, 'rosee.nom', clean($('name').value));
   $('menu').hidden = true; $('top').hidden = false; $('map').hidden = $('bLab').hidden = false; $('pad').hidden = !touch; $('play').blur(); reset();
-  if (hashCode()) { note = 'Connexion à la salle…'; role = 'wait'; enter(hashCode()); } else hostRoom(rid(6));
+  if (hashCode()) { note = 'Connexion à la salle…'; role = 'wait'; enter(hashCode()); } else hostRoom(Mots.code());
 };
 $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('play').click(); });
 function quit() {

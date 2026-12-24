@@ -15,7 +15,7 @@ const store = {
 };
 
 const qs = new URLSearchParams(location.search);
-const room = location.hash.slice(1).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'general';
+const room = window.Mots?.lire(location.hash) || location.hash.slice(1).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'general';
 
 // Identité : propre à ce navigateur. ?id=… permet de simuler plusieurs personnes sur un appareil.
 let cid = qs.get('id') ? 'u-' + qs.get('id').replace(/[^a-z0-9]/gi, '').slice(0, 12) : store.get('rinc.cid');
@@ -470,7 +470,7 @@ document.addEventListener('click', (e) => {
     renderMine();
     renderBar();
   } else if (a === 'newroom') {
-    location.hash = rid(6);
+    location.hash = Mots.code();
     location.reload();
   }
 });

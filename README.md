@@ -72,3 +72,7 @@ Donjon en compétition, de 1 à 10 joueurs, neuf étages jusqu'au trésor du Roi
 - Étage 1 sans règle, étages 2 à 6 avec une règle tirée au sort parmi dix, étages 7 et 8 avec deux règles déjà vues, étage 9 : le casse.
 - `sim.js` : cartes, monstres, pièges, combat ; `regles.js` : règles d'étage, armes, murs fissurés, objet maudit, remise des prix ; `art.js` : dessins ; `game.js` : affichage, commandes, réseau.
 - Tests : `node test/affames.test.mjs`.
+
+## Codes de partie
+
+Les liens finissent par deux mots français faciles à dicter, par exemple `#renard-citron` (`js/mots.js`). Majuscules, espace à la place du tiret, mots collés et petite faute de frappe sont acceptés ; les anciens liens à six signes marchent toujours.

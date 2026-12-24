@@ -86,7 +86,7 @@
   const panel = id => { document.body.classList.toggle('sh', id === 'shop'); for (const p of ['home', 'wait', 'end', 'shop']) $(p).hidden = p !== id; $('menu').hidden = !id; if (id) letGo(); };
   function wait(text, link) { panel('wait'); $('wtext').textContent = text; $('link').hidden = $('share').hidden = $('alone').hidden = !link; if (link) $('link').value = link; }
   function host() {
-    closeNet(); const c = Array.from(crypto.getRandomValues(new Uint8Array(6)), v => 'abcdefghjkmnpqrstuvwxyz23456789'[v % 31]).join(''), tok = peer = { ps: [], destroy() { this.ps.forEach(p => p.destroy()); } }; let opened = 0, fails = 0; wait('Ouverture de la partie…');
+    closeNet(); const c = Mots.code(), tok = peer = { ps: [], destroy() { this.ps.forEach(p => p.destroy()); } }; let opened = 0, fails = 0; wait('Ouverture de la partie…');
     const fail = () => { if (++fails > 1 && !opened && tok === peer && mode === 'menu') { closeNet(); wait(FAIL); } }, up = (p, tr) => { tok.ps.push(p);
     p.on('open', () => { opened = 1; if (tok === peer && mode === 'menu') { link = location.href.split('#')[0] + '#' + c; lobby(); } });
     p.on('connection', k => { k.tr = tr; k.on('data', d => {
@@ -146,7 +146,7 @@
   $('quit').onclick = $('cancel').onclick = $('back').onclick = toHome; $('again').onclick = again;
   $('solo').onclick = () => { audio(); start('solo', [cls[0]]); }; $('duo').onclick = () => { audio(); start('duo', [cls[0], (cls[0] + 3) % 4]); };
   $('online').onclick = () => { audio(); host(); }; $('alone').onclick = hostStart; $('join').onclick = () => { audio(); tries = 0; goodTr = null; join(joinCode); };
-  function enter() { const h = location.hash.slice(1); joinCode = /^[a-z0-9]{6}$/.test(h) ? h : null; $('gojoin').hidden = !joinCode; $('gonew').hidden = !!joinCode; $('lead').textContent = joinCode ? 'On t’attend dans le donjon. Choisis ton héros et rejoins la partie, même si elle a commencé.' : 'La faim te ronge à chaque seconde. Clés, vivres et or sont à qui les ramasse le premier. Le plus riche gagne, à condition de survivre.'; panel('home'); }
+  function enter() { joinCode = Mots.lire(location.hash) || null; $('gojoin').hidden = !joinCode; $('gonew').hidden = !!joinCode; $('lead').textContent = joinCode ? 'On t’attend dans le donjon. Choisis ton héros et rejoins la partie, même si elle a commencé.' : 'La faim te ronge à chaque seconde. Clés, vivres et or sont à qui les ramasse le premier. Le plus riche gagne, à condition de survivre.'; panel('home'); }
   addEventListener('hashchange', () => { if (mode === 'menu') enter(); });
 
   // ---------- boucle ----------

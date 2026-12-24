@@ -47,7 +47,7 @@
 
   // ---------- réseau ----------
   let peer = null, conn = null, lastRx = 0, remote = zero(), buf = [], offset = null, evq = [], rematch = false;
-  const code = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), v => 'abcdefghjkmnpqrstuvwxyz23456789'[v % 31]).join('');
+  const code = Mots.code;
   const ID = c => 'perches-fel2fram-' + c;
   const net = t => $('net').textContent = t;
   const PO = window.PEER_OPTS || {};
@@ -267,6 +267,6 @@
   // l'onglet de l'hôte en arrière-plan : on garde un filet de simulation pour l'invité
   setInterval(() => { if (document.hidden && mode === 'host') sim(performance.now()); }, 250);
   addEventListener('resize', size); size(); requestAnimationFrame(frame);
-  const enter = () => { const h = location.hash.slice(1); if (/^[a-z0-9]{6}$/.test(h) && canP2P) { tries = 0; join(h); } };
+  const enter = () => { const h = Mots.lire(location.hash); if (h && canP2P) { tries = 0; join(h); } };
   addEventListener('hashchange', enter); enter();
 }
