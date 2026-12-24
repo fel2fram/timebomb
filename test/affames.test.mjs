@@ -21,7 +21,7 @@ for (let s = 0; s < 60; s++) S.plan(s * 977, false).forEach((r, i) => { const a 
   { const G = floor([R.RAIL]), [a, b] = G.heroes, c = G.carts[0]; a.x = b.x = c.x; a.y = c.y; b.y = c.y + 1.2; a.inv = b.inv = 99; for (let i = 0; i < 30 * 12; i++) { G.heroes.forEach(h => h.hp = h.max); G.step(); assert(far(G) < 1); } } }
 
 // 5. pics : un seul puni, celui qui est dessus au mauvais moment
-{ const G = floor([], 4, G => G.map.traps.some(t => !t.t)), [a, b] = G.heroes, t = G.map.traps.find(t => !t.t); G.map.saws = []; G.map.slits = []; b.x = G.map.start.x; b.y = G.map.start.y; a.x = t.x + .5; a.y = t.y + .5; a.inv = b.inv = 0; const h0 = [a.hp, b.hp]; for (let i = 0; i < 150; i++) { a.x = t.x + .5; a.y = t.y + .5; G.step(); } assert(a.hp < h0[0] - 60 && b.hp > h0[1] - 20); assert(a.s.trap >= 1 && !b.s.trap); }
+{ const G = floor([], 4, G => G.map.traps.some(t => !t.t)), [a, b] = G.heroes, t = G.map.traps.find(t => !t.t); G.map.saws = []; G.map.slits = []; const p = []; for (let y = -5; y < 6; y++) for (let x = -7; x < 8; x++) { const c = (t.y + y) * S.N + t.x + x; if (G.map.g[c] === S.FLOOR && G.map.ti[c] < 0) p.push([t.x + x + .5, t.y + y + .5]); } [b.x, b.y] = p[0]; a.x = t.x + .5; a.y = t.y + .5; a.inv = b.inv = 0; const h0 = [a.hp, b.hp]; for (let i = 0; i < 150; i++) { a.x = t.x + .5; a.y = t.y + .5; G.step(); } assert(a.hp < h0[0] - 60 && b.hp > h0[1] - 20); assert(a.s.trap >= 1 && !b.s.trap); }
 
 // 6. murs fissurés : une potion les ouvre, un coup normal non, un coup de marteau oui
 for (const how of ['coup', 'potion', 'marteau']) { const G = floor([]), h = G.heroes[0], s = G.map.secrets[0], k = G.map.blocks[s.b], [i, j] = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([i, j]) => G.map.g[at(k.x + i, k.y + j)] === 1 && !(k.x + i >= s.x && k.x + i < s.x + 3 && k.y + j >= s.y && k.y + j < s.y + 3)); h.x = k.x + .5 + i; h.y = k.y + .5 + j; h.a = Math.atan2(-j, -i); h.ld = [-i, -j]; if (how === 'marteau') { h.w = 0; h.wn = 5; } h.inp = { x: 0, y: 0, a: how === 'potion' ? 0 : 1, p: 0 }; h.pc = 0; if (how === 'potion') h.inp.p = 1; for (let n = 0; n < 20; n++) { h.inv = 9; G.step(); } assert.equal(G.map.g[at(k.x, k.y)] === 1, how !== 'coup', how); }
@@ -55,6 +55,7 @@ console.log('affamés : ok');
   // inactif : il ne retient personne à la sortie et suit le groupe
   G.mons = []; G.nests = []; const e = G.map.exit, p = G.map.start; G.heroes.forEach((h, i) => { h.inv = 1e9; h.hp = h.max; h.x = i ? e.x : p.x; h.y = i ? e.y : p.y; h.id = i ? 0 : 9; }); for (const h of G.heroes.slice(1)) h.inp = { x: 0, y: 0, a: 1, p: -1 };
   G.step(); ok(!G.far(G.heroes[0], G.heroes[1]), 'inactif emmené'); for (let i = 0; i < 5 && !G.shop; i++) G.step(); ok(G.shop || G.bossUp(), 'sortie');
+  G.shop = null; const W = new S2.Game(77, [0, 1, 2, 3], { duo: true }); W.mons = []; W.heroes.forEach((h, i) => { h.x += i === 3 ? 25 : 0; }); W.step(); ok(!W.far(W.heroes[3], W.heroes[0]), 'égaré ramené');
   G.leave(G.heroes[4]); const n = G.join(2, 4); ok(G.heroes.length === 10 && G.heroes[4] === n && n.i === 4 && n.lvl >= 1, 'place reprise');
   console.log('affamés, 10 joueurs et reprise : ok');
 }
