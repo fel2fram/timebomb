@@ -108,10 +108,10 @@
   // ----- mise en place d'un étage -----
   P.setRules = function () {
     const m = this.map, h = r => m.rules.includes(r); this.rl = m.rules; this.dug = []; this.blk = m.blocks.map(b => b.hp); this.fuse = []; this.t0 = this.t; this.lv = m.levers.map(() => 0); this.pvS = 0; this.pvT = 20; this.pvc = m.pivots.map(() => 0); this.tr = m.tres ? { x: m.tres.x, y: m.tres.y, by: -1, on: 0 } : null;
-    this.carts = m.rails.map((_, r) => ({ r, s: 0, d: 0, w: 4 + r * 3, x: 0, y: 0, a: 0 })); this.worm = h(WORM) ? { st: 0, t: 12, x: 0, y: 0, a: 0, seg: [], hp: 0, max: 130 * this.scale } : null; this.aw = null;
+    this.carts = m.rails.map((_, r) => ({ r, s: 0, d: 0, w: 4 + r * 3, x: 0, y: 0, a: 0 })); this.worm = h(WORM) ? { st: 0, t: 12, x: 0, y: 0, a: 0, seg: [], hp: 0, max: 130 * this.scale * (1 + .25 * Math.max(0, this.crew - 2)) } : null; this.aw = null;
     this.heroes.forEach((q, i) => q.i = i); for (const q of this.heroes) { q.s = { eat: 0, trap: 0, kill: 0, ouch: 0, run: 0, brk: 0, lost: 0, gold: 0, curse: 0, wet: 0, pot: 0 }; q.ride = -1; q.rl = 0; q.pt = -1; q.vx = q.vy = 0; } this.placeCarts(); this.stepPivots(0);
   };
-  const bitsOf = (G, h) => (h.dk > 0 ? 1 : 0) + (h.slow > 0 ? 2 : 0) + (h.ride >= 0 ? 4 : 0) + (h.cu === 1 ? 8 : 0) + (G.tr && G.tr.by === G.heroes.indexOf(h) ? 16 : 0) + (G.wet(h) ? 32 : 0);
+  const bitsOf = (G, h) => (h.dk > 0 ? 1 : 0) + (h.slow > 0 ? 2 : 0) + (h.ride >= 0 ? 4 : 0) + (h.cu === 1 ? 8 : 0) + (G.tr && G.tr.by === G.heroes.indexOf(h) ? 16 : 0) + (G.wet(h) ? 32 : 0) + (h.id > 5 ? 64 : 0);
   P.bits = function (h) { return bitsOf(this, h); };
   P.level = function () { return this.map.low ? tide(this.t - this.t0) : 0; };
   P.wet = function (o) { return !!this.map.low && this.map.low[at(o.x, o.y)] === 1 && this.level() > .5; };
@@ -216,7 +216,7 @@
       const o = L.find(o => o !== q && o.cu < 0 && hyp(o.x - q.x, o.y - q.y) < .75); if (o && q.ct <= 0) { const k = q.cu; q.cu = -1; this.grabCurse(o, k); break; }
     }
     const T = this.tr; if (T) {
-      const c = this.heroes[T.by]; if (c && c.st) { T.by = -1; T.x = c.x; T.y = c.y; this.fx('tresor', T.x, T.y, 9); } else if (c) { T.x = c.x; T.y = c.y; }
+      const c = this.heroes[T.by]; if (c && c.st) { T.by = -1; T.x = c.x; T.y = c.y; this.fx('tresor', T.x, T.y, 99); } else if (c) { T.x = c.x; T.y = c.y; }
       if (T.by < 0) { const q = L.find(h => hyp(h.x - T.x, h.y - T.y) < .85); if (q) { T.by = this.heroes.indexOf(q); this.fx('tresor', T.x, T.y, T.by); if (!T.on) { T.on = 1; for (const m of this.mons) { m.awake = 1; if (m.t === 4) m.rage = 1; } for (const n of this.nests) n.cd = Math.min(n.cd, .5); } } }
     }
   };
@@ -229,7 +229,7 @@
   ];
   P.awards = function () { // trois titres ; à deux, chacun repart avec au moins un s'il l'a mérité
     const H = this.heroes.map((h, i) => [h, i]).filter(([h]) => h.st !== 2), L = []; AWARD.forEach((A, n) => { const v = H.map(([h, i]) => [Math.round(h.s[A.k]), i]).sort((a, b) => b[0] - a[0]); if (v[0][0] < A.min || (v[1] && v[0][0] === v[1][0])) return; L.push({ n, i: v[0][1], v: v[0][0], w: (v[1] ? v[0][0] / (v[1][0] + A.min) : v[0][0] / A.min / 8) + Math.random() * .4 }); });
-    L.sort((a, b) => b.w - a.w); const out = [], good = L.filter(q => !AWARD[q.n].bad), add = q => { if (q && out.length < 3 && !out.includes(q)) out.push(q); }; for (const [, i] of H) add(good.find(q => q.i === i)); add(L.find(q => AWARD[q.n].bad)); good.forEach(add); // un titre honteux au plus, et il ne rapporte rien
+    L.sort((a, b) => b.w - a.w); const out = [], good = L.filter(q => !AWARD[q.n].bad), max = H.length > 3 ? 4 : 3, add = q => { if (q && out.length < max && !out.includes(q)) out.push(q); }; for (const q of good) if (out.length < max - 1 && !out.some(o => o.i === q.i)) add(q); add(L.find(q => AWARD[q.n].bad)); good.forEach(add); // un titre honteux au plus, et il ne rapporte rien
     const prime = 10 + 5 * this.floor; this.aw = out.map(q => { const p = AWARD[q.n].bad ? 0 : prime; if (p) this.earn(this.heroes[q.i], p); return [q.n, q.i, q.v, p]; });
   };
   P.rulesView = function (o) {

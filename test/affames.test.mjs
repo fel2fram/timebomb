@@ -43,3 +43,18 @@ for (const how of ['coup', 'potion', 'marteau']) { const G = floor([]), h = G.he
 { const G = floor([]); G.heroes[1].s.trap = 9; G.heroes[1].s.ouch = 900; G.openShop(); assert(G.aw.length && G.aw.every(q => q[3] === 0)); }
 for (const w of [0, 1, 2, 3, 4]) { const G = floor([]), [h, b] = G.heroes, o = G.map.rooms.find(o => o.w > 8 && ![...G.map.traps, ...G.map.blocks].some(t => t.y === o.cy)) || G.map.sr; G.items.forEach(i => i.on = 0); G.map.saws = []; h.x = o.x + .7; h.y = b.y = o.cy + .5; b.x = h.x; h.inv = b.inv = 99; h.ld = [1, 0]; h.a = 0; G.grabWeapon(h, w); const m = G.spawn(0, h.x + 4, h.y); m.hp = m.max = 1e4; const x = m.x; h.inp = { x: 0, y: 0, a: 1, p: 0 }; for (let i = 0; i < 24; i++) { m.x = x; m.y = h.y; h.a = 0; G.step(); } assert(m.hp < 1e4, 'arme sans portée : ' + S.WEAP[w].name); }
 console.log('affamés : ok');
+// 12. dix joueurs : départ hors des murs, cadre commun, joueur inactif emmené, sortie à la majorité, onzième place reprise à un absent
+{
+  const S2 = globalThis.Sim || (await import('node:module')).createRequire(import.meta.url)('../affames/sim.js'), G = new S2.Game(77, [0, 1, 2, 3, 0, 1, 2, 3, 0, 1], { duo: true }), ok = (c, m) => { if (!c) throw new Error(m); };
+  ok(new Set(G.heroes.map(h => h.x + ':' + h.y)).size === 10, 'départs distincts'); for (const h of G.heroes) ok(G.map.g[(h.y | 0) * S2.N + (h.x | 0)] === S2.FLOOR, 'départ dans un mur');
+  // tout le monde tombe : même étage, or et bonus du début de l'étage
+  G.floor = 3; G.next(); for (const h of G.heroes) { h.gold = 40; h.up[0] = 2; G.keep(h); } const g0 = S2.makeMap(G.seed, 4, G.rl).g.join(''); for (const h of G.heroes) { h.gold = 999; h.tot = 999; h.hp = 0; h.inv = 0; }
+  for (let i = 0; i < 200 && !G.tn; i++) G.step(); ok(!G.over && G.floor === 4 && G.tn === 1, 'même étage'); ok(G.map.g.join('') === g0, 'même carte'); for (const h of G.heroes) ok(h.st === 0 && h.gold === 40 && h.tot !== 999 && h.up[0] === 2 && h.hp >= h.max * .6, 'état rendu');
+  // seul aussi, et autant de fois qu'il faut
+  const A = new S2.Game(5, [0]); for (let k = 1; k < 4; k++) { A.heroes[0].hp = 0; A.heroes[0].inv = 0; for (let i = 0; i < 200 && A.tn < k; i++) A.step(); ok(A.tn === k && A.floor === 1 && !A.over, 'reprise seul'); }
+  // inactif : il ne retient personne à la sortie et suit le groupe
+  G.mons = []; G.nests = []; const e = G.map.exit, p = G.map.start; G.heroes.forEach((h, i) => { h.inv = 1e9; h.hp = h.max; h.x = i ? e.x : p.x; h.y = i ? e.y : p.y; h.id = i ? 0 : 9; }); for (const h of G.heroes.slice(1)) h.inp = { x: 0, y: 0, a: 1, p: -1 };
+  G.step(); ok(!G.far(G.heroes[0], G.heroes[1]), 'inactif emmené'); for (let i = 0; i < 5 && !G.shop; i++) G.step(); ok(G.shop || G.bossUp(), 'sortie');
+  G.leave(G.heroes[4]); const n = G.join(2, 4); ok(G.heroes.length === 10 && G.heroes[4] === n && n.i === 4 && n.lvl >= 1, 'place reprise');
+  console.log('affamés, 10 joueurs et reprise : ok');
+}

@@ -4,7 +4,7 @@
   const poly = (g, c, ...p) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); g.fill(); };
   const rr = (g, c, x, y, w, h, r) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
   const line = (g, c, w, ...p) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); };
-  const TEAM = ['#c8372d', '#3f86b5'], SKIN = '#e9b48b', DARK = '#2a1a18';
+  const TEAM = ['#c8372d', '#3f86b5', '#4f9a45', '#e3b72e', '#8b53b8', '#e07a26', '#e27fae', '#2fb3a6', '#efe9dc', '#6d7480'], SKIN = '#e9b48b', DARK = '#2a1a18';
   function weapon(g, c) { // vers la droite
     if (c === 0) { line(g, '#7a4a2a', .09, -.1, 0, .5, 0); rr(g, '#aab4b8', .4, -.2, .24, .4, .04); rr(g, '#6f7a80', .4, .08, .24, .12, .03); }
     if (c === 1) { line(g, '#e6edf0', .1, .08, 0, .66, 0); poly(g, '#e6edf0', .62, -.06, .8, 0, .62, .06); line(g, '#f0b43c', .08, .1, -.13, .1, .13); }

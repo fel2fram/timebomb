@@ -64,9 +64,11 @@ Ville à bâtir à plusieurs, de 1 à 4 : https://fel2fram.github.io/timebomb/mi
 
 ## Affamés (`affames/`)
 
-Donjon à deux en compétition, neuf étages jusqu'au trésor du Roi affamé : https://fel2fram.github.io/timebomb/affames/
+Donjon en compétition, de 1 à 10 joueurs, neuf étages jusqu'au trésor du Roi affamé : https://fel2fram.github.io/timebomb/affames/
 
-- Les deux héros partagent toujours le même cadre. Chacun garde ce qu'il ramasse.
+- Tous les héros partagent le même cadre. Chacun garde ce qu'il ramasse. Un héros laissé sans commande 5 s suit le groupe et ne bloque plus personne.
+- Si tout le monde tombe, on recommence l'étage en cours, avec l'or et les bonus du début de l'étage. Chaque essai est un peu plus clément.
+- L'hôte lance la partie depuis le salon ; on peut arriver ou revenir en route avec le même lien.
 - Étage 1 sans règle, étages 2 à 6 avec une règle tirée au sort parmi dix, étages 7 et 8 avec deux règles déjà vues, étage 9 : le casse.
 - `sim.js` : cartes, monstres, pièges, combat ; `regles.js` : règles d'étage, armes, murs fissurés, objet maudit, remise des prix ; `art.js` : dessins ; `game.js` : affichage, commandes, réseau.
 - Tests : `node test/affames.test.mjs`.

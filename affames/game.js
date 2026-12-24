@@ -2,7 +2,7 @@
 {
   const { N, FLOOR, DOOR, NEST, GATE, CLASSES, CRACK, SHOP, price, speedOf, spikes, sawAt, makeSpecies, makeMap, Game, walk, tie, clamp, RULES, R: RU, WEAP, CURSE, AWARD, LAST, tide } = Sim, $ = id => document.getElementById(id);
   const cv = $('c'), g = cv.getContext('2d'), touch = matchMedia('(pointer:coarse)').matches;
-  const VER = 5; let mode = 'menu', G = null, me = 0, cls = [0, 3], view = null, prev = null, cur = null, acc = 0, joinCode = null;
+  const VER = 6, MAX = 10; let mode = 'menu', G = null, me = 0, cls = [0, 3], view = null, prev = null, cur = null, acc = 0, joinCode = null;
   try { const s = JSON.parse(localStorage.affames || '{}'); if (CLASSES[s.c]) cls[0] = s.c; } catch { }
 
   // ---------- menu des héros ----------
@@ -12,7 +12,7 @@
   const marks = () => document.querySelectorAll('#cls button').forEach((b, i) => { b.classList.toggle('p0', cls[0] === i); b.setAttribute('aria-pressed', cls[0] === i); });
   document.querySelectorAll('#cls button').forEach((b, i) => b.onclick = () => { cls[0] = i; marks(); try { localStorage.affames = JSON.stringify({ c: i }); } catch { } audio(); }); marks();
   $('keys').textContent = touch ? 'Pouce gauche pour bouger, garde « Attaque » appuyé : la visée est assistée. Les pics sortent et rentrent : regarde leur rythme avant de courir.'
-    : 'ZQSD ou flèches pour bouger, Espace pour attaquer, E pour la potion. À deux : flèches, Entrée et Maj droite pour le second, qui reçoit un autre héros. Les pics sortent et rentrent : regarde leur rythme avant de courir.';
+    : 'ZQSD ou flèches pour bouger, Espace pour attaquer, E pour la potion. À deux sur ce clavier : flèches, Entrée et Maj droite pour le second. Les pics sortent et rentrent : regarde leur rythme avant de courir.';
   if (touch) $('duo').hidden = true;
 
   // ---------- commandes ----------
@@ -44,7 +44,9 @@
   const say = (t, s = 2.4) => { $('msg').textContent = t; msgT = s; };
   const spray = (x, y, n, c, v = 3) => { for (let i = 0; i < n && parts.length < 260; i++) { const a = Math.random() * 6.3, s = Math.random() * v; parts.push({ x, y, z: .4, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: 1 + Math.random() * 2.5, l: .5 + Math.random() * .3, c }); } };
   let sp = [], shakeAt = (x, y, k) => { if (view && Math.hypot(x - cam.x, y - cam.y) < 11) shake = Math.max(shake, k); };
-  const name = i => { const h = view?.h; return h?.[i] ? CLASSES[h[i][7]].name + (h.length > 1 && h[0][7] === h[1][7] ? [' rouge', ' bleu'][i] : '') : ''; }, near = (x, y) => { let b = 0, d = 99; view?.h.forEach((h, i) => { const e = Math.hypot(h[0] - x, h[1] - y); if (e < d) { d = e; b = i; } }); return b; };
+  const HUE = [['rouge', 'rouge'], ['bleu', 'bleue'], ['vert', 'verte'], ['jaune', 'jaune'], ['violet', 'violette'], ['orange', 'orange'], ['rose', 'rose'], ['turquoise', 'turquoise'], ['blanc', 'blanche'], ['gris', 'grise']];
+  const label = (c, i) => CLASSES[c].name + ' ' + HUE[i % 10][c % 2];
+  const name = i => { const h = view?.h; return !h?.[i] ? '' : h.length > 2 || (h.length > 1 && h[0][7] === h[1][7]) ? label(h[i][7], i) : CLASSES[h[i][7]].name; }, near = (x, y) => { let b = 0, d = 99; view?.h.forEach((h, i) => { const e = Math.hypot(h[0] - x, h[1] - y); if (e < d) { d = e; b = i; } }); return b; };
   function fx([t, x, y, v]) {
     const now = performance.now(); if (now - (lastS[t] || 0) > 45) { lastS[t] = now; SND[t]?.(); }
     if (t === 'die') spray(x, y, v === 4 ? 60 : 8, sp[v] ? `hsl(${sp[v].hue} 58% 54%)` : '#ccc');
@@ -52,7 +54,8 @@
     if (t === 'boom') { spray(x, y, 26, '#ff9a4a', 5); shake = .25; } if (t === 'bomb') { rings.push({ x, y, l: .5 }); spray(x, y, 40, '#7fe0d0', 9); shake = .45; }
     if (t === 'get') spray(x, y, 7, ['#e08a48', '#ffe08a', '#ffd34d', '#3aa7d8', '#ffe08a', '#dfe7ea', '#c06af0'][v]); if (t === 'slash') arcs.push({ x, y, a: v, l: .14 });
     if (t === 'lvl') { spray(x, y, 20, '#ffe08a', 4); if (view && Math.hypot(x - view.h[me]?.[0], y - view.h[me]?.[1]) < 1) say('Niveau ' + v + ' !', 1.4); }
-    if (t === 'dead' && view?.h.length > 1) say('Un héros est tombé, ses clés sont à terre. Atteins la sortie pour le ranimer.', 3);
+    if (t === 'dead' && view?.h.length > 1) say(`${name(near(x, y))} est à terre, ses clés aussi. Atteins la sortie pour finir l’étage à plusieurs.`, 3);
+    if (t === 'echec') { shake = .4; say(view?.h.length > 1 ? `Tout le monde est tombé. On recommence l’étage ${v}` : `Tu es tombé. On recommence l’étage ${v}`, 3.6); }
     if (t === 'btn') { spray(x, y, 12, Art.BC[1]); say(v ? `Encore ${v} bouton${v > 1 ? 's' : ''} orange` : 'La sortie est ouverte !', 2.2); }
     if (t === 'timer') { spray(x, y, 12, Art.BC[2]); say(`Salle au trésor ouverte ${v} secondes, cours !`, 2.4); }
     if (t === 'vol') { spray(x, y, 10, '#ffe08a', 4); say(`${name(near(x, y))} s'est fait voler ${v} or. Rattrape le voleur !`, 2); }
@@ -60,93 +63,122 @@
     if (t === 'crack') { spray(x, y, 34, '#b8a58c', 5); shakeAt(x, y, .2); say('Une salle secrète !', 1.8); } if (t === 'tok') spray(x, y, 2, '#b8a58c', 2); if (t === 'miam') spray(x, y, 26, '#e2ac5d', 5); if (t === 'pic') spray(x, y, 12, '#c8372d', 4); if (t === 'ting') spray(x, y, 8, '#fff', 5);
     if (t === 'boum') { spray(x, y, 30, '#ff9a4a', 7); spray(x, y, 12, '#ffe08a', 5); booms.push({ x, y, r: v, l: .32 }); shakeAt(x, y, .3); } if (t === 'arme') { const k = Math.floor(v / 10), a = v % 10; if (k !== 1 && k !== 2) arcs.push({ x, y, a, l: .16, r: k === 0 ? 1.7 : k === 3 ? .1 : 1.25, w: k === 3 ? 2.6 : 0 }); if (k === 0) shakeAt(x, y, .06); if (k === 2) spray(x, y, 9, '#ffd98a', 6); }
     if (t === 'prend') { const i = v / 10 | 0, W = WEAP[v % 10]; if (mode === 'duo' || i === me) say(`${W.name} !`, 1.4); } if (t === 'casse') { const i = v / 10 | 0; if (mode === 'duo' || i === me) say(`${WEAP[v % 10].name} : c’est cassé`, 1.4); spray(x, y, 12, '#aab4b8', 4); }
-    if (t === 'maudit') { const C = CURSE[v % 10]; spray(x, y, 26, '#c06af0', 5); say(`${name(v / 10 | 0)} porte ${['la ', 'les ', 'le ', 'l’'][v % 10]}${C.name} !`, 3.4); hint(`${C.txt[0].toUpperCase() + C.txt.slice(1)}. ${view?.h.length > 1 ? 'Touche l’autre pour t’en débarrasser.' : 'Pas moyen de s’en débarrasser seul.'}`, 5); }
+    if (t === 'maudit') { const C = CURSE[v % 10]; spray(x, y, 26, '#c06af0', 5); say(`${name(v / 10 | 0)} porte ${['la ', 'les ', 'le ', 'l’'][v % 10]}${C.name} !`, 3.4); hint(`${C.txt[0].toUpperCase() + C.txt.slice(1)}. ${view?.h.length > 1 ? 'Touche quelqu’un pour t’en débarrasser.' : 'Pas moyen de s’en débarrasser seul.'}`, 5); }
     if (t === 'ver') { spray(x, y, 40, '#8a6a4a', 7); shakeAt(x, y, v ? .3 : .5); if (v === 0) say('Le sol gronde…', 1.6); if (v === 2) say('Le ver s’enfuit !', 1.6); } if (t === 'porte') spray(x, y, 16, '#9fe6f0', 5); if (t === 'corde' || t === 'choc') spray(x, y, 5, '#ffe9a8', 4); if (t === 'pivot') shakeAt(x, y, .1);
-    if (t === 'maree') say(v ? 'Marée haute !' : 'L’eau se retire', 1.8); if (t === 'tresor') { shake = .4; say(v === 9 ? 'Le trésor est par terre !' : `${name(v)} a le trésor ! Tout le monde dehors !`, 3); } if (t === 'gagne') spray(x, y, 80, '#ffd34d', 9);
+    if (t === 'maree') say(v ? 'Marée haute !' : 'L’eau se retire', 1.8); if (t === 'tresor') { shake = .4; say(v === 99 ? 'Le trésor est par terre !' : `${name(v)} a le trésor ! Tout le monde dehors !`, 3); } if (t === 'gagne') spray(x, y, 80, '#ffd34d', 9);
     if (t === 'myst') { spray(x, y, 30, Art.BC[3], 5); shake = .2; const w = name(v / 10 | 0); say(['Pluie d’or, servez-vous !', `${w} devient géant !`, 'Un festin !'][v % 10], 2.6); }
     if (t === 'trap') { spray(x, y, 18, '#d63a2c', 4); const i = v / 10 | 0, w = name(i); if (i === me) shake = .2; say([, `Embuscade pour ${w} !`, `${w} n'y voit plus rien !`, `${w} est englué !`, `La bourse de ${w} se déchire !`][v % 10], 2.2); }
   }
 
   // ---------- réseau ----------
-  let peer = null, conn = null, lastRx = 0, buf = [], offset = null, evq = [], sendAt = 0, tries = 0, ackN = 0, ackF = '', dugL = [], dugK = '', retry = 0, pred = null;
+  let peer = null, conn = null, lastRx = 0, buf = [], offset = null, sendAt = 0, tries = 0, dugL = [], dugK = '', retry = 0, pred = null;
   const PO = window.PEER_OPTS || {}, ID = c => 'affames-fel2fram-' + c, net = t => { if ($('net').textContent !== t) $('net').textContent = t; };
   const FAIL = "Connexion impossible. Un VPN ou un pare-feu d'entreprise peut bloquer le jeu : essaie en 4G ou sur un autre Wi-Fi.";
+  // l'hôte tient une fiche par invité ; `uid` permet de retrouver son héros après une coupure ou un rechargement
+  const guests = new Map(), FK = v => v.sd + ':' + v.f + ':' + v.tn; let uid = '', link = '', lobN = 0;
+  try { uid = sessionStorage.affames ||= Math.random().toString(36).slice(2, 12); } catch { uid = Math.random().toString(36).slice(2, 12); }
+  const lag = g => g.tr === 'ably' ? 9000 : 3000, here = g => g.k?.open && performance.now() - g.rx < lag(g) + 1000, present = () => [...guests.values()].filter(here);
   // relais de secours : même principe que PeerJS, mais tout passe par Ably quand la connexion directe est impossible
   const qs = new URLSearchParams(location.search), relay = {}; let goodTr = null; const slow = () => conn?.tr === 'ably', dead = () => slow() ? 9000 : 3000;
   const ably = c => relay[c] ||= (async () => { if (!window.ABLY_KEY || qs.has('p2p')) throw 0; const [{ makeAblyPeer }] = await Promise.all([import('../js/ably-peer.js?v=10'), window.AblyPubSub || new Promise((ok, no) => { const s = document.createElement('script'); s.src = '../vendor/ably-device.min.js?v=10'; s.onload = ok; s.onerror = no; document.head.append(s); })]); return makeAblyPeer({ Ably: window.AblyPubSub, key: window.ABLY_KEY, room: 'affames-' + c, clientId: 'c' + Math.random().toString(36).slice(2, 10) }); })().catch(e => { delete relay[c]; throw e; });
   const direct = () => { if (qs.has('nop2p') || !window.Peer) throw 0; return window.Peer; };
-  const closeNet = () => { const p = peer; peer = conn = null; p?.destroy(); buf = []; offset = null; pred = null; net(''); };
+  const closeNet = () => { const p = peer; peer = conn = null; guests.clear(); link = ''; p?.destroy(); buf = []; offset = null; pred = null; net(''); };
   const panel = id => { document.body.classList.toggle('sh', id === 'shop'); for (const p of ['home', 'wait', 'end', 'shop']) $(p).hidden = p !== id; $('menu').hidden = !id; if (id) letGo(); };
   function wait(text, link) { panel('wait'); $('wtext').textContent = text; $('link').hidden = $('share').hidden = $('alone').hidden = !link; if (link) $('link').value = link; }
   function host() {
     closeNet(); const c = Array.from(crypto.getRandomValues(new Uint8Array(6)), v => 'abcdefghjkmnpqrstuvwxyz23456789'[v % 31]).join(''), tok = peer = { ps: [], destroy() { this.ps.forEach(p => p.destroy()); } }; let opened = 0, fails = 0; wait('Ouverture de la partie…');
     const fail = () => { if (++fails > 1 && !opened && tok === peer && mode === 'menu') { closeNet(); wait(FAIL); } }, up = (p, tr) => { tok.ps.push(p);
-    p.on('open', () => { opened = 1; if (tok === peer && mode === 'menu') wait("Envoie ce lien à ton rival. La partie démarre dès qu'il la rejoint. Garde cette page ouverte.", location.href.split('#')[0] + '#' + c); });
+    p.on('open', () => { opened = 1; if (tok === peer && mode === 'menu') { link = location.href.split('#')[0] + '#' + c; lobby(); } });
     p.on('connection', k => { k.tr = tr; k.on('data', d => {
       if (tok !== peer || !d) return; if (d.v !== VER) { k.send({ old: 1 }); return; }
-      if (k !== conn) { if (conn?.open && performance.now() - lastRx < dead() + 1000) { k.send({ full: 1 }); setTimeout(() => k.close(), 500); return; }
-        conn = k; const c2 = CLASSES[d.c] ? d.c : 3; if (mode !== 'host') start('host', [cls[0], c2]); else if (!G.heroes[1]) G.join(c2); else if (G.heroes[1].st === 2) { const h = G.heroes[1]; h.st = h.was || 0; h.inv = 2; if (!h.st) G.place(h, 1); } say('Ton rival est là', 1.6); }
-      lastRx = performance.now(); if (d.i && G.heroes[1]) { const n = v => clamp(+v || 0, -1, 1); G.heroes[1].inp = { x: n(d.i.x), y: n(d.i.y), a: d.i.a ? 1 : 0, p: d.i.p | 0 }; if (d.s) G.ask(G.heroes[1], d.s); if (d.k) { ackF = d.k[0]; ackN = d.k[1] | 0; } } if (d.again && G.over) again();
+      const u = String(d.u).slice(0, 16), n = v => clamp(+v || 0, -1, 1); let q = guests.get(u); if (k.old) return;
+      if (!q) {
+        const free = mode !== 'host' ? present().length < MAX - 1 : G.heroes.length < MAX || G.heroes.some(h => h.st === 2);
+        if (!free) { k.send({ full: 1 }); setTimeout(() => k.close(), 500); return; } guests.set(u, q = { i: -1, ev: [], at: 0, n: 0, f: '' });
+      }
+      if (q.k !== k) { if (q.k) { q.k.old = 1; const o = q.k; setTimeout(() => o.close(), 300); } q.k = k; q.tr = tr; }
+      q.rx = performance.now(); if (CLASSES[d.c]) q.c = d.c; q.c ??= 3;
+      if (mode !== 'host') return void (lobN !== present().length && lobby());
+      if (q.i < 0) { let i = G.heroes.length; if (i >= MAX) { i = G.heroes.findIndex(h => h.st === 2); for (const [a, o] of guests) if (o !== q && o.i === i) guests.delete(a); } G.join(q.c, i); q.i = i; say(`${label(q.c, i)} rejoint la partie`, 1.8); }
+      const h = G.heroes[q.i]; if (d.i) h.inp = { x: n(d.i.x), y: n(d.i.y), a: d.i.a ? 1 : 0, p: d.i.p | 0 }; if (d.s) G.ask(h, d.s); if (d.k) { q.f = d.k[0]; q.n = d.k[1] | 0; } if (d.again && G.over) again();
     }); });
     p.on('disconnected', () => setTimeout(() => { if (tok === peer && !p.destroyed) try { p.reconnect(); } catch { } }, 1500));
     p.on('error', e => { console.warn(tr, e.type); fail(); }); };
     try { up(new (direct())(ID(c), PO), 'p2p'); } catch { fail(); } ably(c).then(P => { if (tok === peer) up(new P(ID(c)), 'ably'); }).catch(fail);
   }
+  // salon : l'hôte voit qui est là et lance quand il veut ; on peut encore arriver après
+  function lobby() {
+    const L = present(); lobN = L.length; const n = lobN + 1; wait(lobN ? `${n} joueurs prêts : ${[cls[0], ...L.map(q => q.c)].map((c, i) => label(c, i) + (i ? '' : ' (toi)')).join(', ')}. ${n < MAX ? `Il reste ${MAX - n} place${MAX - n > 1 ? 's' : ''}.` : 'C’est complet.'}` : `Envoie ce lien à tes rivaux, jusqu’à ${MAX - 1}. Garde cette page ouverte.`, link);
+    $('alone').textContent = lobN ? `Commencer à ${n}` : 'Commencer sans attendre';
+  }
+  setInterval(() => { if (mode !== 'menu' || !link || !peer) return; if (present().length !== lobN) lobby(); for (const q of present()) q.k.send({ lob: lobN + 1, vr: VER }); }, 600);
   async function join(c) {
     closeNet(); clearTimeout(retry); if (mode !== 'guest') wait('Connexion à la partie…'); const tr = goodTr || (tries % 2 ? 'ably' : 'p2p'), tok = peer = { destroy() { } }; let p; try { const P = tr === 'ably' ? await ably(c) : direct(); if (tok !== peer) return; p = peer = tr === 'ably' ? new P() : new P(PO); } catch { if (tok !== peer) return; peer = null; if (++tries < 6) join(c); else { stop(); wait(FAIL); } return; }
     const re = why => { if (p !== peer) return; closeNet(); if (++tries < 6) { if (mode === 'guest') net('Connexion perdue, nouvel essai…'); retry = setTimeout(() => join(c), 1500); } else { stop(); wait(why); } };
     const to = setTimeout(() => re(FAIL), tr === 'p2p' ? 7000 : 15000);
     p.on('open', () => { const k = conn = p.connect(ID(c), { reliable: false, serialization: 'json' }); k.tr = tr;
-      k.on('open', () => { k.send({ v: VER, c: cls[0], i: mine() }); });
-      k.on('data', d => { if (k !== conn || !d) return; lastRx = performance.now(); if (d.full) { closeNet(); stop(); return wait('Cette partie est déjà complète. Crée la tienne depuis le menu.'); } if (d.old || (Array.isArray(d.h) && d.vr !== VER)) { closeNet(); stop(); return wait('Vous n’avez pas la même version du jeu. Rechargez la page tous les deux.'); } if (!Array.isArray(d.h) || !d.h[1]) return;
+      k.on('open', () => { k.send({ v: VER, u: uid, c: cls[0], i: mine() }); });
+      k.on('data', d => { if (k !== conn || !d) return; lastRx = performance.now(); if (d.full) { closeNet(); stop(); return wait('Cette partie est déjà complète. Crée la tienne depuis le menu.'); } if (d.old || (Array.isArray(d.h) && d.vr !== VER)) { closeNet(); stop(); return wait('Vous n’avez pas la même version du jeu. Rechargez la page tous.'); }
+        if (d.lob) { if (mode === 'guest') return; clearTimeout(to); tries = 0; goodTr = tr; k.send({ v: VER, u: uid, c: cls[0] }); const t = `C’est bon, tu es dans la partie. ${d.lob} joueurs, l’hôte lance quand tout le monde est là.`; if ($('wtext').textContent !== t || $('wait').hidden) wait(t); return; }
+        if (!Array.isArray(d.h) || !d.h[d.y]) return;
         if (mode !== 'guest') { clearTimeout(to); tries = 0; goodTr = tr; start('guest'); }
         const n = performance.now() / 1000, o = d.t - n; if (buf.length && d.t < buf.at(-1).t - 1) { buf = []; offset = null; } if (buf.length && d.t <= buf.at(-1).t && !d.w) return;
-        offset = offset === null ? o : Math.max(offset - .0005, o); { const k = d.sd + ':' + d.f; if (k !== dugK) { dugK = k; dugL = []; } if (d.da <= dugL.length) { dugL = dugL.slice(0, d.da).concat(d.dug); } d.dug = dugL; } d.e.forEach(fx); buf.push(d); if (buf.length > 40) buf.shift(); });
+        offset = offset === null ? o : Math.max(offset - .0005, o); { const k = FK(d); if (k !== dugK) { dugK = k; dugL = []; } if (d.da <= dugL.length) { dugL = dugL.slice(0, d.da).concat(d.dug); } d.dug = dugL; } d.e.forEach(fx); buf.push(d); if (buf.length > 40) buf.shift(); });
       k.on('close', () => { clearTimeout(to); re("L'hôte a quitté la partie."); }); });
     p.on('error', e => { clearTimeout(to); re(e.type === 'peer-unavailable' ? "Cette partie n'existe plus. Demande un nouveau lien, ou crée la tienne." : FAIL); });
   }
   const canShare = touch && navigator.share, shareText = canShare ? 'Envoyer le lien' : 'Copier le lien'; $('share').textContent = shareText;
-  $('share').onclick = async () => { const url = $('link').value; try { if (canShare) return void await navigator.share({ title: 'Affamés', text: 'Viens me défier dans le donjon', url }); await navigator.clipboard.writeText(url); $('share').textContent = 'Lien copié'; setTimeout(() => $('share').textContent = shareText, 1800); } catch { $('link').select(); } };
+  $('share').onclick = async () => { const url = $('link').value; try { if (canShare) return void await navigator.share({ title: 'Affamés', text: 'Viens nous défier dans le donjon', url }); await navigator.clipboard.writeText(url); $('share').textContent = 'Lien copié'; setTimeout(() => $('share').textContent = shareText, 1800); } catch { $('link').select(); } };
 
   // ---------- déroulé ----------
   function start(m, c) {
-    mode = m; me = m === 'guest' ? 1 : 0; letGo(); taps[0] = taps[1] = 0; parts = []; rings = []; evq = []; acc = 0; pred = null;
+    mode = m; me = 0; letGo(); taps[0] = taps[1] = 0; parts = []; rings = []; acc = 0; pred = null;
     if (m !== 'guest') { G = new Game(crypto.getRandomValues(new Uint32Array(1))[0], c, { duo: m !== 'solo' }); prev = cur = view = G.snapshot(); G.ev = []; } else { G = null; view = prev = cur = null; }
-    panel(null); $('quit').hidden = $('hud').hidden = $('map').hidden = false; document.body.classList.toggle('t', touch); $('pad').hidden = !touch; home0(); mapKey = ''; size();
+    panel(null); $('quit').hidden = $('hud').hidden = $('map').hidden = false; $('inv').hidden = m !== 'host'; document.body.classList.toggle('t', touch); $('pad').hidden = !touch; home0(); mapKey = ''; size();
   }
-  function stop() { mode = 'menu'; G = null; view = null; $('quit').hidden = $('hud').hidden = $('map').hidden = $('pad').hidden = true; $('msg').textContent = ''; }
-  function toHome() { clearTimeout(retry); closeNet(); stop(); joinCode = null; if (location.hash) history.replaceState(null, '', location.pathname + location.search); enter(); }
-  const again = () => { if (mode === 'guest') conn?.send({ v: VER, again: 1 }); else { const c = G.heroes.map(h => h.c), away = G.heroes[1]?.st === 2; start(mode, c); if (away) { G.heroes[1].st = 2; } } };
+  function stop() { mode = 'menu'; G = null; view = null; $('quit').hidden = $('hud').hidden = $('map').hidden = $('pad').hidden = $('inv').hidden = true; $('msg').textContent = ''; }
+  function toHome() { best(); clearTimeout(retry); closeNet(); stop(); joinCode = null; if (location.hash) history.replaceState(null, '', location.pathname + location.search); enter(); }
+  function hostStart() { const L = present(); for (const [u, q] of guests) if (!L.includes(q)) guests.delete(u); start('host', [cls[0], ...L.map(q => q.c)]); L.forEach((q, n) => { q.i = n + 1; q.ev = []; q.f = ''; }); }
+  const again = () => { if (mode === 'guest') conn?.send({ v: VER, u: uid, again: 1 }); else if (mode === 'host') hostStart(); else start(mode, G.heroes.map(h => h.c)); };
+  // record personnel : meilleur score atteint, gardé même si la partie n'est pas finie
+  function best() { let b = 0; try { const o = JSON.parse(localStorage.affames || '{}'), s = view?.h[me]?.[17] || 0; b = o.b || 0; if (mode !== 'duo' && s > b) { o.b = s; localStorage.affames = JSON.stringify(o); } } catch { } return b; }
+  $('inv').onclick = async () => { try { if (canShare) return void await navigator.share({ title: 'Affamés', text: 'Viens nous défier dans le donjon', url: link }); await navigator.clipboard.writeText(link); $('inv').textContent = 'Lien copié'; setTimeout(() => $('inv').textContent = 'Inviter', 1800); } catch { } };
   $('quit').onclick = $('cancel').onclick = $('back').onclick = toHome; $('again').onclick = again;
   $('solo').onclick = () => { audio(); start('solo', [cls[0]]); }; $('duo').onclick = () => { audio(); start('duo', [cls[0], (cls[0] + 3) % 4]); };
-  $('online').onclick = () => { audio(); host(); }; $('alone').onclick = () => start('host', [cls[0]]); $('join').onclick = () => { audio(); tries = 0; goodTr = null; join(joinCode); };
-  function enter() { const h = location.hash.slice(1); joinCode = /^[a-z0-9]{6}$/.test(h) ? h : null; $('gojoin').hidden = !joinCode; $('gonew').hidden = !!joinCode; $('lead').textContent = joinCode ? 'Un rival t’attend dans le donjon. Choisis ton héros et rejoins-le.' : 'La faim te ronge à chaque seconde. Clés, vivres et or sont à qui les ramasse le premier. Le plus riche gagne, à condition de survivre.'; panel('home'); }
+  $('online').onclick = () => { audio(); host(); }; $('alone').onclick = hostStart; $('join').onclick = () => { audio(); tries = 0; goodTr = null; join(joinCode); };
+  function enter() { const h = location.hash.slice(1); joinCode = /^[a-z0-9]{6}$/.test(h) ? h : null; $('gojoin').hidden = !joinCode; $('gonew').hidden = !!joinCode; $('lead').textContent = joinCode ? 'On t’attend dans le donjon. Choisis ton héros et rejoins la partie, même si elle a commencé.' : 'La faim te ronge à chaque seconde. Clés, vivres et or sont à qui les ramasse le premier. Le plus riche gagne, à condition de survivre.'; panel('home'); }
   addEventListener('hashchange', () => { if (mode === 'menu') enter(); });
 
   // ---------- boucle ----------
   const lerp = (a, b, k) => a + (b - a) * k, lerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
   function mix(p, q, k) {
-    if (p === q || p.f !== q.f || p.sd !== q.sd) return q; const ix = (A, B, j) => { const M = new Map(A.map(o => [o[0], o])); return B.map(o => { const a = M.get(o[0]); if (!a) return o; const r = o.slice(); if (Math.abs(a[2] - o[2]) + Math.abs(a[3] - o[3]) > 2.5) return o; r[2] = lerp(a[2], o[2], k); r[3] = lerp(a[3], o[3], k); return r; }); };
+    if (p === q || FK(p) !== FK(q)) return q; const ix = (A, B, j) => { const M = new Map(A.map(o => [o[0], o])); return B.map(o => { const a = M.get(o[0]); if (!a) return o; const r = o.slice(); if (Math.abs(a[2] - o[2]) + Math.abs(a[3] - o[3]) > 2.5) return o; r[2] = lerp(a[2], o[2], k); r[3] = lerp(a[3], o[3], k); return r; }); };
     const ct = q.ct.map((c, i) => p.ct[i] ? [lerp(p.ct[i][0], c[0], k), lerp(p.ct[i][1], c[1], k), c[2], c[3]] : c), wm = q.wm && p.wm && p.wm[0] === q.wm[0] ? [q.wm[0], lerp(p.wm[1], q.wm[1], k), lerp(p.wm[2], q.wm[2], k), lerpA(p.wm[3], q.wm[3], k), ...q.wm.slice(4)] : q.wm;
     return { ...q, t: lerp(p.t, q.t, k), tt: lerp(p.tt, q.tt, k), ct, wm, h: q.h.map((h, i) => { const a = p.h[i]; if (!a || Math.hypot(a[0] - h[0], a[1] - h[1]) > 2) return h; const r = h.slice(); r[0] = lerp(a[0], h[0], k); r[1] = lerp(a[1], h[1], k); r[2] = lerpA(a[2], h[2], k); return r; }), m: ix(p.m, q.m), p: ix(p.p, q.p) };
   }
+  // centre du cadre commun : le milieu de ceux qui jouent, pour que personne n'en sorte
+  const middle = v => { const A = v.h.filter(h => h[8] !== 2), L = A.filter(h => !h[8]), P = L.filter(h => !(h[19] & 64)), u = P.length ? P : L.length ? L : A.length ? A : v.h, X = u.map(h => h[0]), Y = u.map(h => h[1]); return [(Math.min(...X) + Math.max(...X)) / 2, (Math.min(...Y) + Math.max(...Y)) / 2]; };
   let last = performance.now(), over = false;
   function sim(now) {
     const dt = clamp((now - last) / 1000, 0, mode === 'host' ? 1.2 : .1); last = now;
     if (mode === 'guest') {
-      const i = $('menu').hidden ? mine() : { x: 0, y: 0, a: 0, p: taps[0] + taps[1] }; if (conn?.open && now - sendAt > (slow() ? 110 : 33)) { sendAt = now; conn.send({ v: VER, c: cls[0], i, k: [dugK, dugL.length], s: view?.sh ? { f: view.f, q: req, r: rdy } : undefined }); }
+      const i = $('menu').hidden ? mine() : { x: 0, y: 0, a: 0, p: taps[0] + taps[1] }; if (conn?.open && now - sendAt > (slow() ? 110 : 33)) { sendAt = now; conn.send({ v: VER, u: uid, c: cls[0], i, k: [dugK, dugL.length], s: view?.sh ? { f: view.f, q: req, r: rdy } : undefined }); }
       net(now - lastRx > dead() - 500 ? "En attente de l'hôte…" : '');
-      if (buf.length) { const t = now / 1000 + offset - (slow() ? .28 : .08); let j = buf.length - 1; while (j > 0 && buf[j].t > t) j--; const a = buf[j], b = buf[j + 1]; view = b ? mix(a, b, clamp((t - a.t) / (b.t - a.t), 0, 1)) : a; syncMap();
+      if (buf.length) { const t = now / 1000 + offset - (buf.at(-1).iv || 48) * .0018; let j = buf.length - 1; while (j > 0 && buf[j].t > t) j--; const a = buf[j], b = buf[j + 1]; view = b ? mix(a, b, clamp((t - a.t) / (b.t - a.t), 0, 1)) : a; me = view.y; syncMap();
         // prédiction locale de son propre déplacement, recalée en douceur sur l'hôte
-        const L = buf.at(-1), s = L.h[1]; if (s[8] || L.f !== view.f || L.w || s[19] & 4) pred = null; else { if (!pred || Math.hypot(pred.x - s[0], pred.y - s[1]) > 2) pred = { x: s[0], y: s[1], a: s[2] }; const px = pred.x, py = pred.y, o = L.h[0]; if (i.x || i.y) pred.ld = i; const I = s[19] & 8 && !(i.x || i.y) && pred.ld ? pred.ld : i; if (walk(map.g, pred, I, dt, speedOf(s[7], s[16], s[19]), L.ru.includes(RU.ICE))) pred.a = Math.atan2(I.y, I.x); else pred.a = s[2]; if (!o[8]) tie(pred, { x: o[0], y: o[1] }, px, py); const e = Math.min(1, dt * (i.x || i.y ? 2.5 : 9)); pred.x += (s[0] - pred.x) * e; pred.y += (s[1] - pred.y) * e;
-          view = { ...view, h: view.h.map((h, k) => { if (k !== 1) return h; const r = h.slice(); r[0] = pred.x; r[1] = pred.y; r[2] = i.a ? s[2] : pred.a; r[11] = i.x || i.y ? 1 : 0; return r; }) }; } }
+        const L = buf.at(-1), s = L.h[L.y]; if (s[8] || FK(L) !== FK(view) || L.w || s[19] & 4) pred = null; else { if (!pred || Math.hypot(pred.x - s[0], pred.y - s[1]) > 2) pred = { x: s[0], y: s[1], a: s[2] }; const px = pred.x, py = pred.y; if (i.x || i.y) pred.ld = i; const I = s[19] & 8 && !(i.x || i.y) && pred.ld ? pred.ld : i; if (walk(map.g, pred, I, dt, speedOf(s[7], s[16], s[19]), L.ru.includes(RU.ICE))) pred.a = Math.atan2(I.y, I.x); else pred.a = s[2]; L.h.forEach((o, n) => { if (n !== L.y && !o[8] && !(o[19] & 64)) tie(pred, { x: o[0], y: o[1] }, px, py); }); const e = Math.min(1, dt * (i.x || i.y ? 2.5 : 9)); pred.x += (s[0] - pred.x) * e; pred.y += (s[1] - pred.y) * e;
+          view = { ...view, h: view.h.map((h, k) => { if (k !== me) return h; const r = h.slice(); r[0] = pred.x; r[1] = pred.y; r[2] = i.a ? s[2] : pred.a; r[11] = i.x || i.y ? 1 : 0; return r; }) }; } }
     } else if (G) {
-      const gone = mode === 'host' && G.heroes[1] && (!conn?.open || now - lastRx > dead()), h1 = G.heroes[1];
-      if (mode === 'host') { if (gone && h1.st !== 2) G.leave(h1); else if (!gone && h1?.st === 2 && conn?.open) { h1.st = h1.was || 0; if (!h1.st) G.place(h1, 1); } net(gone ? 'Ton rival est déconnecté. Il peut revenir avec le même lien.' : ''); }
+      if (mode === 'host') { const away = []; for (const q of guests.values()) { const h = G.heroes[q.i]; if (!h) continue; const ok = q.k.open && now - q.rx < lag(q); if (!ok && h.st !== 2) { G.leave(h); q.off = now; } else if (ok && h.st === 2) { h.st = h.was || 0; h.inv = 2; if (!h.st) G.place(h, 1); } if (!ok && now - q.off < 15000) away.push(label(h.c, q.i)); } net(away.length ? `${away.join(', ')} : connexion perdue. Retour possible avec le même lien.` : ''); }
       acc += dt;
-      while (acc >= 1 / 30) { acc -= 1 / 30; G.heroes[0].inp = mode === 'duo' ? kb(0) : mine(); if (mode === 'duo') G.heroes[1].inp = kb(1); G.ev = []; G.step(); const e = G.ev; prev = cur; cur = G.snapshot(e); e.forEach(fx); if (mode === 'host') evq.push(...e); }
+      while (acc >= 1 / 30) { acc -= 1 / 30; G.heroes[0].inp = mode === 'duo' ? kb(0) : mine(); if (mode === 'duo') G.heroes[1].inp = kb(1); G.ev = []; G.step(); const e = G.ev; prev = cur; cur = G.snapshot(e); e.forEach(fx); if (mode === 'host' && e.length) for (const q of guests.values()) { q.ev.push(...e); if (q.ev.length > 40) q.ev = q.ev.slice(-40); } }
       view = mix(prev, cur, acc * 30); syncMap();
-      if (mode === 'host' && conn?.open && now - sendAt > (slow() ? 150 : 48)) { sendAt = now; const o = G.heroes[1]; let m = cur.m, p = cur.p; if (o) { const near = q => Math.abs(q[2] - o.x) < 17 && Math.abs(q[3] - o.y) < 17; m = m.filter(q => near(q) || q[1] === 4).slice(0, 90); p = p.filter(near).slice(0, 110); } const da = ackF === cur.sd + ':' + cur.f ? Math.min(ackN, cur.dug.length) : 0; conn.send({ ...cur, vr: VER, m, p, da, dug: cur.dug.slice(da), e: evq.slice(-40) }); evq = []; }
+      if (mode === 'host') { // tout le monde partage le même cadre : on n'envoie que ce qui l'entoure
+        const L = [...guests.values()].filter(q => q.i > 0 && q.k.open), far = L.filter(q => q.tr === 'ably').length; let base = null;
+        for (const q of L) { const iv = q.tr === 'ably' ? 150 * Math.max(1, far / 3) : cur.sh ? 150 : L.length < 3 ? 48 : L.length < 6 ? 66 : 90; if (now - q.at < iv) continue; q.at = now;
+          if (!base) { const [x, y] = middle(cur), near = o => Math.abs(o[2] - x) < 17 && Math.abs(o[3] - y) < 14; base = { ...cur, vr: VER, m: cur.m.filter(o => near(o) || o[1] === 4).slice(0, 80), p: cur.p.filter(near).slice(0, 90), l: cur.l.filter(o => near(o) || o[1] === 2) }; }
+          const da = q.f === FK(cur) ? Math.min(q.n, cur.dug.length) : 0; q.k.send({ ...base, y: q.i, iv, da, dug: cur.dug.slice(da), e: q.ev }); q.ev = []; }
+      }
     }
     if (view && !!view.w !== over) { over = !!view.w; if (over) { endText(); panel('end'); } else if (mode !== 'menu') panel(null); }
     if (view && view.sh && !view.w) { if (shopKey !== view.sd + ':' + view.f) buildShop(); drawShop(); } else if (shopKey) { shopKey = ''; if (!view?.w && mode !== 'menu') panel(null); }
@@ -157,26 +189,24 @@
   let shopKey = '', req = SHOP.map(() => 0), rdy = 0;
   const own = () => mode === 'duo' ? [0, 1] : [me];
   function buildShop() {
-    shopKey = view.sd + ':' + view.f; req = SHOP.map(() => 0); rdy = 0; panel('shop'); $('card').scrollTop = $('menu').scrollTop = 0;
+    best(); shopKey = view.sd + ':' + view.f; req = SHOP.map(() => 0); rdy = 0; panel('shop'); $('card').scrollTop = $('menu').scrollTop = 0;
     $('shops').innerHTML = own().map(i => `<section class="s${i}"><h3></h3><div class="goods">${SHOP.map((s, u) => `<button data-i="${i}" data-u="${u}"><b>${s.name}<i></i></b><span>${s.txt}</span><em></em></button>`).join('')}</div><button class="main rd" data-i="${i}">Prêt</button></section>`).join('');
     document.querySelectorAll('#shops .goods button').forEach(b => b.onclick = () => { const i = +b.dataset.i, u = +b.dataset.u; audio(); if (mode === 'guest') { req[u]++; SND.buy(); } else { G.buy(G.heroes[i], u); } });
     document.querySelectorAll('#shops .rd').forEach(b => b.onclick = () => { audio(); if (mode === 'guest') rdy = 1; else G.heroes[+b.dataset.i].rd = 1; });
   }
   function drawShop() {
-    const v = view; txt($('shead'), `Étage ${v.f} terminé`); const aw = (v.aw || []).map(([n, i, q, p]) => `<div class="a${i}"><b>${AWARD[n].name}</b><i${p ? '' : ' class="no"'}>${p ? `+${p} or` : 'La honte'}</i><span>${name(i)} : ${AWARD[n].t(q)}</span></div>`).join(''); if ($('aw').dataset.h !== aw) { $('aw').dataset.h = aw; $('aw').innerHTML = aw; } const o = v.h[1 - me];
-    txt($('sinfo'), v.h.length > 1 ? `Dépenser ne baisse pas ton score. ${mode !== 'duo' && o && o[8] !== 2 ? (o[18] ? name(1 - me) + ' est prêt. ' : name(1 - me) + ' fait ses courses. ') : ''}Départ dans ${v.sh} s.` : 'Prends ton temps, la faim attend dehors.');
+    const v = view; txt($('shead'), `Étage ${v.f} terminé`); const aw = (v.aw || []).map(([n, i, q, p]) => `<div style="--c:${Art.TEAM[i]}"><b>${AWARD[n].name}</b><i${p ? '' : ' class="no"'}>${p ? `+${p} or` : 'La honte'}</i><span>${name(i)} : ${AWARD[n].t(q)}</span></div>`).join(''); if ($('aw').dataset.h !== aw) { $('aw').dataset.h = aw; $('aw').innerHTML = aw; } const O = v.h.filter(h => h[8] !== 2), rd = O.filter(h => h[18]).length;
+    txt($('sinfo'), v.h.length > 1 ? `Dépenser ne baisse pas ton score. ${rd} sur ${O.length} prêts. Départ dans ${v.sh} s.` : 'Prends ton temps, la faim attend dehors.');
     own().forEach(i => { const h = v.h[i], S = document.querySelector('#shops .s' + i), r = h[18] || (mode === 'guest' && rdy); txt(S.querySelector('h3'), `${name(i)} : ${h[13]} or à dépenser`);
       S.querySelectorAll('.goods button').forEach((b, u) => { const n = h[16][u], full = n >= SHOP[u].max, p = price(u, n); txt(b.querySelector('i'), n && !SHOP[u].flat ? ' ' + n : ''); txt(b.querySelector('em'), full ? 'Max' : p + ' or'); b.disabled = !!r || full || h[13] < p; });
       const R = S.querySelector('.rd'); R.disabled = !!r; txt(R, r ? 'En attente du départ' : 'Descendre à l’étage ' + (v.f + 1)); });
   }
   function endText() {
-    let best = 0; const mineG = view.h[me][17]; try { const o = JSON.parse(localStorage.affames || '{}'); best = o.b || 0; if (mode !== 'duo' && mineG > best) { o.b = mineG; localStorage.affames = JSON.stringify(o); } } catch { }
-    $('eplus').textContent = view.win ? '' : `Il restait ${LAST - view.f + 1 > 1 ? LAST - view.f + 1 + ' étages' : 'un étage'} jusqu’au trésor du Roi affamé.`;
-    if (view.win) { const c = view.tz[2]; $('ehead').textContent = view.h.length < 2 ? 'Le trésor est à toi !' : 'Sortis vivants !'; $('eplus').textContent = `${name(c)} a rapporté le trésor du Roi affamé : +300 or. ` + (view.aw || []).map(([n, i]) => `${AWARD[n].name} : ${name(i)}`).join('. ') + '.'; if (view.h.length < 2) { $('etext').textContent = `${view.h[0][17]} or gagnés, ${view.h[0][14]} monstres. ${mineG > best ? 'Nouveau record !' : 'Record : ' + best + ' or.'}`; return; } }
-    if (view.h.length < 2) { $('ehead').textContent = `Tombé à l'étage ${view.f}`; $('etext').textContent = `${view.h[0][17]} or gagnés, ${view.h[0][14]} monstres. ${mineG > best ? 'Nouveau record !' : 'Record : ' + best + ' or.'}`; return; }
-    const [a, b] = view.h, w = a[17] === b[17] ? (a[14] === b[14] ? -1 : a[14] > b[14] ? 0 : 1) : a[17] > b[17] ? 0 : 1;
-    $('ehead').textContent = (view.win ? 'Sortis vivants ! ' : '') + (w < 0 ? 'Égalité parfaite' : mode === 'duo' ? name(w) + ' gagne !' : w === me ? 'Tu gagnes !' : 'Tu perds !');
-    $('etext').textContent = `Étage ${view.f}. ` + view.h.map((h, i) => `${name(i)} : ${h[17]} or gagnés, ${h[14]} monstres`).join('. ') + '.';
+    const mineG = view.h[me][17], old = best(), n = view.h.length, c = view.tz[2], solo = `${mineG > old ? 'Nouveau record !' : 'Ton record : ' + old + ' or.'}${view.fa ? ` Étages recommencés : ${view.fa}.` : ''}`;
+    $('eplus').textContent = `${name(c)} a rapporté le trésor du Roi affamé : +300 or. ` + (view.aw || []).map(([n, i]) => `${AWARD[n].name} : ${name(i)}`).join('. ') + (view.aw?.length ? '. ' : '') + (mode === 'duo' ? '' : solo);
+    const top = view.h.map((h, i) => [h, i]).sort((a, b) => b[0][17] - a[0][17] || b[0][14] - a[0][14]), at = top.findIndex(([, i]) => i === me), same = n > 1 && top[0][0][17] === top[1][0][17] && top[0][0][14] === top[1][0][14];
+    $('ehead').textContent = n < 2 ? 'Le trésor est à toi !' : same && at < 2 ? 'Sortis vivants ! Égalité parfaite' : mode === 'duo' ? `Sortis vivants ! ${name(top[0][1])} gagne !` : !at ? 'Sortis vivants ! Tu gagnes !' : `Sortis vivants ! Tu finis ${at + 1}e sur ${n}`;
+    $('etext').textContent = n < 2 ? `${mineG} or gagnés, ${view.h[0][14]} monstres.` : top.map(([h, i], k) => `${k + 1}. ${name(i)}${i === me && mode !== 'duo' ? ' (toi)' : ''} : ${h[17]} or, ${h[14]} monstres`).join('\n');
   }
   // ---------- carte ----------
   const THEMES = [{ f: '#4c5a5e', f2: '#55656a', top: '#1d2629', w: '#6f8288', w2: '#4d5d62', n: '#0a1417' }, { f: '#5b5a3c', f2: '#656443', top: '#20241a', w: '#7f8453', w2: '#5a5f3b', n: '#0c1009' }, { f: '#66473a', f2: '#735142', top: '#291815', w: '#96604a', w2: '#6a4133', n: '#140907' }];
@@ -184,7 +214,7 @@
   let map = null, mapKey = '', floorCv = null, fctx = null, torches = [], seen = null, TS = 40, known = null, hid = null, nDug = 0, openS = 0, T0 = THEMES[0], crackAt = null;
   const theme = v => v.ru.includes(RU.ICE) ? ICE : v.ru.includes(RU.TINY) ? WOOD : v.ru.includes(RU.HEIST) ? GOLDT : THEMES[(v.f - 1) % 3];
   function syncMap() {
-    const k = view.sd + ':' + view.f + ':' + view.ru; if (k !== mapKey) {
+    const k = FK(view) + ':' + view.ru; if (k !== mapKey) {
       mapKey = k; map = makeMap(view.sd, view.f, view.ru); sp = makeSpecies(view.sd, view.f, view.ru); T0 = theme(view); breed(); seen = new Uint8Array(N * N); hid = new Uint8Array(N * N); map.secrets.forEach(q => { for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) hid[(q.y + j) * N + q.x + i] = 1; }); nDug = 0; openS = 0; paint(); camI = false; known = null; pred = null; booms = [];
       const R = view.ru; say(R.length ? `Étage ${view.f} : ${R.map(r => RULES[r].name).join(' et ')}` : `Étage ${view.f}`, 4.2);
       hint((R.length ? R.map(r => RULES[r].txt).join(' ') : 'Regarde le rythme des pics avant de courir. Les murs fissurés cachent des salles, une potion les ouvre.') + (map.boss && !map.tres ? ` ${sp[4].name} garde la sortie.` : '') + (map.gates.some(q => q.k === 1) ? ' Appuyez sur tous les boutons orange.' : ''), 7);
@@ -220,12 +250,12 @@
   function breed() { sprites = sp.map(q => [0, .25, .5, .75].map(f => [0, 1].map(hurt => { const c = document.createElement('canvas'), z = q.size * SP; c.width = z * 1.7; c.height = z * 1.6; const x = c.getContext('2d'); x.translate(c.width / 2, c.height * .92); x.scale(SP, SP); Art.mob(x, q, f); if (hurt) { x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = q.boss ? '#ffffff55' : '#ffffffcc'; x.fillRect(0, 0, c.width, c.height); } return c; }))); }
 
   // ---------- dessin ----------
-  let W, H, D, S = 48, cam = { x: 0, y: 0 }, camI = false, dark = document.createElement('canvas'), dk = dark.getContext('2d'), wph = [0, 0], sw = [0, 0], lowT = 0, subT = 0, dkA = 0;
+  let W, H, D, S = 48, cam = { x: 0, y: 0 }, camI = false, dark = document.createElement('canvas'), dk = dark.getContext('2d'), wph = Array(MAX).fill(0), sw = Array(MAX).fill(0), lowT = 0, subT = 0, dkA = 0;
   function size() { D = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * D; cv.height = H * D; S = clamp(Math.sqrt(W * H) / 14, 34, 62); dark.width = Math.ceil(W / 4); dark.height = Math.ceil(H / 4); home0(); }
   addEventListener('resize', size);
   const TITLE = { t: 0 };
   function scene(v, dt, time) {
-    const act = v.h.filter(h => h[8] !== 2), m = v.h.length > 1 ? (() => { const L = act.filter(h => !h[8]), u = L.length ? L : act; return [u.reduce((a, h) => a + h[0], 0) / u.length, u.reduce((a, h) => a + h[1], 0) / u.length]; })() : v.h[0];
+    const act = v.h.filter(h => h[8] !== 2), m = v.h.length > 1 ? middle(v) : v.h[0];
     const k = camI ? Math.min(1, dt * 9) : 1; camI = true; cam.x += (m[0] - cam.x) * k; cam.y += (m[1] - .3 - cam.y) * k; shake = Math.max(0, shake - dt);
     const s = v.h.length > 1 ? Math.min(S, W / 12.4, (H - 84) / 9.6) : S, ox = W / 2 - cam.x * s + (Math.random() - .5) * shake * 30, oy = H / 2 + (v.h.length > 1 ? 26 : 0) - cam.y * s + (Math.random() - .5) * shake * 30, on = (x, y, p = 2) => x * s + ox > -p * s && x * s + ox < W + p * s && y * s + oy > -p * s && y * s + oy < H + p * s;
     const base = () => g.setTransform(D * s, 0, 0, D * s, D * ox, D * oy), at = (x, y, f) => { g.save(); g.translate(x, y); f(); g.restore(); };
@@ -245,7 +275,7 @@
       if (Math.cos(o[4]) < 0) g.scale(-1, 1); if (q.move === 'bond') g.translate(0, -Math.abs(Math.sin(p * .8)) * .28); if (o[5] === 2) { g.translate(Math.sin(time * 70) * .05, 0); Art.circ(g, 0, -.3 * q.size, .5 * q.size, '#ff3c1c55'); }
       const c = sprites[o[1]][(Math.floor(p / 1.57) % 4 + 4) % 4][o[5] === 1 ? 1 : 0], w = c.width / SP, h = c.height / SP; g.drawImage(c, -w / 2, -h * .92, w, h); })]);
     v.h.forEach((h, i) => { if (h[8] === 2) return; wph[i] += dt * (h[11] ? 13 : 0); if (!h[11]) wph[i] = 0; sw[i] = h[9] ? Math.min(1, sw[i] + dt * 8) : 0;
-      Q.push([h[1], () => at(h[0], h[1], () => { if (h[8] === 1) { Art.circ(g, 0, .05, .3, '#0006'); g.fillStyle = '#8f9a9e'; g.beginPath(); g.roundRect(-.24, -.6, .48, .66, [.24, .24, .04, .04]); g.fill(); g.fillStyle = Art.TEAM[i]; g.fillRect(-.04, -.45, .08, .34); g.fillRect(-.14, -.36, .28, .08); return; } if (h[10] && Math.sin(time * 60) > 0) g.globalAlpha = .45; const z = (h[15] ? 1.8 : 1.12) * (T0 === WOOD ? .78 : 1); g.save(); if (h[19] & 4) g.translate(0, -.16); g.scale(z, z); Art.hero(g, h[7], i, h[2], wph[i], sw[i], h[20]); g.restore(); const top = -1.5 * z - (h[19] & 4 ? .16 : 0); if (h[22] >= 0) { g.save(); g.translate(0, top - .1 + Math.sin(time * 4) * .05); g.scale(.75, .75); Art.circ(g, 0, -.1, .42, '#c06af055'); Art.cursed(g, h[22]); g.restore(); } if (h[19] & 16) { g.save(); g.translate(0, top - .1); Art.treasure(g, time); g.restore(); } })]); });
+      Q.push([h[1], () => at(h[0], h[1], () => { if (h[8] === 1) { Art.circ(g, 0, .05, .3, '#0006'); g.fillStyle = '#8f9a9e'; g.beginPath(); g.roundRect(-.24, -.6, .48, .66, [.24, .24, .04, .04]); g.fill(); g.fillStyle = Art.TEAM[i]; g.fillRect(-.04, -.45, .08, .34); g.fillRect(-.14, -.36, .28, .08); return; } if (h[10] && Math.sin(time * 60) > 0) g.globalAlpha = .45; const z = (h[15] ? 1.8 : 1.12) * (T0 === WOOD ? .78 : 1); g.save(); if (h[19] & 4) g.translate(0, -.16); g.scale(z, z); Art.hero(g, h[7], i, h[2], wph[i], sw[i], h[20]); g.restore(); const top = -1.5 * z - (h[19] & 4 ? .16 : 0); if (h[22] >= 0) { g.save(); g.translate(0, top - .1 + Math.sin(time * 4) * .05); g.scale(.75, .75); Art.circ(g, 0, -.1, .42, '#c06af055'); Art.cursed(g, h[22]); g.restore(); } if (i === me && v.h.length > 2) { const b = top - .12 + Math.sin(time * 5) * .06; g.fillStyle = '#fff'; g.beginPath(); g.moveTo(-.24, b - .34); g.lineTo(.24, b - .34); g.lineTo(0, b); g.fill(); g.fillStyle = Art.TEAM[i]; g.beginPath(); g.moveTo(-.14, b - .28); g.lineTo(.14, b - .28); g.lineTo(0, b - .09); g.fill(); } if (h[19] & 16) { g.save(); g.translate(0, top - .1); Art.treasure(g, time); g.restore(); } })]); });
     Q.sort((a, b) => a[0] - b[0]).forEach(q => q[1]());
     for (const a of arcs) at(a.x, a.y - .35, () => { g.rotate(a.a); g.strokeStyle = '#fff'; g.globalAlpha = a.l / .14; g.lineWidth = .12; g.beginPath(); if (a.w) { g.moveTo(0, 0); g.lineTo(a.w, 0); } else g.arc(-.5, 0, a.r || 1, -.9, .9); g.stroke(); });
     for (const b of booms) { const k = 1 - b.l / .32; g.globalAlpha = 1 - k; Art.circ(g, b.x, b.y, b.r * (.4 + k * .6), '#ff9a4a90'); Art.circ(g, b.x, b.y, b.r * (.25 + k * .4), '#fff2c0a0'); g.globalAlpha = 1; } booms = booms.filter(b => (b.l -= dt) > 0); arcs = arcs.filter(a => (a.l -= dt) > 0);
@@ -266,7 +296,7 @@
     { const y0 = H * .2 + 30; v.gt.forEach((t, gi) => { if (t > 0 && map.gates[gi].k === 2) { g.font = '700 30px "Grenze Gotisch",serif'; g.textAlign = 'center'; g.fillStyle = '#0009'; g.beginPath(); g.roundRect(W / 2 - 34, y0 - 28, 68, 38, 8); g.fill(); g.fillStyle = t < 4 ? '#ff7a66' : Art.BC[2]; g.fillText(t + ' s', W / 2, y0); } });
       if (map.low && msgT <= 0) { const p = v.tt % 26, up = p >= 12.25 && p < 23.25, n = Math.ceil(up ? 23.25 - p : (12.25 - p + 26) % 26), t = up ? `Marée haute ${n} s` : `Marée basse ${n} s`; g.font = '800 16px "Alegreya Sans",sans-serif'; g.textAlign = 'center'; const w = g.measureText(t).width + 24; g.fillStyle = '#0009'; g.beginPath(); g.roundRect(W / 2 - w / 2, y0 - 62, w, 26, 8); g.fill(); g.fillStyle = up ? '#7fd0ff' : '#e8d8a8'; g.fillText(t, W / 2, y0 - 44); } }
     const boss = v.m.find(o => o[1] === 4); if (boss && on(boss[2], boss[3], 1)) { const w = Math.min(320, W * .7), x = (W - w) / 2, y = H * .2; g.fillStyle = '#000a'; g.fillRect(x - 3, y - 3, w + 6, 14); g.fillStyle = '#c8372d'; g.fillRect(x, y, w * boss[6], 8); }
-    if (mode !== 'guest' || v.h[1]) { const L = v.h.filter(h => !h[8]), inn = L.filter(h => Math.hypot(h[0] - e.x, h[1] - e.y) < 1.3); if (inn.length && msgT <= 0) { if (v.tz ? v.tz[2] < 0 : v.b) say(v.tz ? 'Il faut d’abord voler le trésor' : `Il faut d'abord vaincre ${sp[4].name}`, .3); else if (inn.length < L.length) say("La sortie attend l'autre joueur", .3); } }
+    { const L = v.h.filter(h => !h[8] && !(h[19] & 64)), inn = L.filter(h => Math.hypot(h[0] - e.x, h[1] - e.y) < 1.3); if (inn.length && msgT <= 0) { if (v.tz ? v.tz[2] < 0 : v.b) say(v.tz ? 'Il faut d’abord voler le trésor' : `Il faut d'abord vaincre ${sp[4].name}`, .3); else if (inn.length < L.length) say(`La sortie attend ${L.length - inn.length > 1 ? `encore ${L.length - inn.length} joueurs` : name(v.h.indexOf(L.find(h => !inn.includes(h))))}${v.xt ? `. Départ dans ${v.xt} s` : ''}`, .3); } }
     lowT -= dt; if (lowT <= 0) v.h.forEach(h => { if (!h[8] && h[3] < 130 && h[3] > 0) { lowT = 12; say(CLASSES[h[7]].name + ' meurt de faim, vite, à manger !', 2.2); } });
   }
   // au ras du sol : eau, portails, leviers, murs couchés, scies, corde
@@ -286,9 +316,11 @@
     if (v.wm && v.wm[0] === 2) { const [, x, y, a, seg, hurt] = v.wm, k = seg.length ? Math.min(1, Math.hypot(x - seg[0][0], y - seg[0][1]) / .55) : 0; for (let i = seg.length - 1; i >= 0; i--) { const p = seg[i], q = i ? seg[i - 1] : [x, y], X = lerp(p[0], q[0], k), Y = lerp(p[1], q[1], k); Q.push([Y + .2, () => at(X, Y - .15, () => { g.rotate(a); Art.worm(g, .72 - i * .045, 0, hurt, time); })]); } Q.push([y + .3, () => at(x, y - .2, () => { g.rotate(a); Art.worm(g, .85, 1, hurt, time); })]); }
   }
   const txt = (el, t) => { if (el.textContent !== t) el.textContent = t; }, mp = $('map').getContext('2d');
-  let mapT = 0;
+  let mapT = 0, rosT = 0;
   function hud(v, dt) {
-    [0, 1].forEach(i => { const h = v.h[i], el = $('h' + i); el.style.visibility = h ? '' : 'hidden'; if (!h) return; const [a, b, c, d] = el.children; txt(a, name(i) + (mode !== 'duo' && i === me && v.h.length > 1 ? ' (toi)' : '')); txt(b, h[8] === 1 ? 'Mort' : h[8] === 2 ? 'Absent' : String(h[3])); c.firstChild.style.width = h[3] / h[4] * 100 + '%'; txt(d, `Niv. ${h[5]} · ${h[6]} potion${h[6] > 1 ? 's' : ''} · ${h[12]} clé${h[12] > 1 ? 's' : ''}`); txt(el.children[4], h[13] + ' or'); txt(el.children[5], v.h.length > 1 ? 'Score ' + h[17] : ''); txt(el.children[6], [h[20] >= 0 ? `${WEAP[h[20]].name} ${h[21]}` : '', h[22] >= 0 ? CURSE[h[22]].name : ''].filter(Boolean).join(' · ')); el.classList.toggle('lead', v.h.length > 1 && h[17] > v.h[1 - i][17]); el.classList.toggle('low', h[3] < 150); });
+    const many = v.h.length > 2, topS = Math.max(...v.h.map(h => h[17])); $('h1').hidden = many; $('ros').hidden = !many; document.body.classList.toggle('many', many);
+    [0, 1].forEach(n => { const i = many ? n ? -1 : me : n, h = v.h[i], el = $('h' + n); el.style.visibility = h ? '' : 'hidden'; if (!h) return; el.style.setProperty('--c', Art.TEAM[i]); const [a, b, c, d] = el.children; txt(a, name(i) + (mode !== 'duo' && i === me && v.h.length > 1 ? ' (toi)' : '')); txt(b, h[8] === 1 ? 'Mort' : h[8] === 2 ? 'Absent' : String(h[3])); c.firstChild.style.width = h[3] / h[4] * 100 + '%'; txt(d, `Niv. ${h[5]} · ${h[6]} potion${h[6] > 1 ? 's' : ''} · ${h[12]} clé${h[12] > 1 ? 's' : ''}`); txt(el.children[4], h[13] + ' or'); txt(el.children[5], v.h.length > 1 ? 'Score ' + h[17] : ''); txt(el.children[6], [h[20] >= 0 ? `${WEAP[h[20]].name} ${h[21]}` : '', h[22] >= 0 ? CURSE[h[22]].name : ''].filter(Boolean).join(' · ')); el.classList.toggle('lead', v.h.length > 1 && h[17] === topS && v.h.filter(o => o[17] === topS).length === 1); el.classList.toggle('low', h[3] < 150); });
+    if (many && (rosT -= dt) < 0) { rosT = .25; $('ros').innerHTML = v.h.map((h, i) => [h, i]).filter(([, i]) => i !== me).sort((a, b) => b[0][17] - a[0][17]).map(([h, i]) => `<div style="--c:${Art.TEAM[i]}" class="${h[8] ? 'no' : h[3] < 150 ? 'low' : ''}"><span>${CLASSES[h[7]].name}${h[8] === 1 ? ' (à terre)' : h[8] ? ' (absent)' : h[12] ? ` · ${h[12]} clé${h[12] > 1 ? 's' : ''}` : ''}</span><b>${h[17]}</b><i><i style="width:${h[8] ? 0 : h[3] / h[4] * 100}%"></i></i></div>`).join(''); }
     txt($('mid').children[0], `Étage ${v.f}/${LAST}`); txt($('mid').children[1], v.ru.length ? v.ru.map(r => RULES[r].name).join(', ') : 'Échauffement');
     if ((mapT -= dt) < 0) { mapT = .2; mp.clearRect(0, 0, 112, 112); mp.fillStyle = '#0d0a09b0'; mp.fillRect(0, 0, 112, 112); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const c = map.g[y * N + x]; if (c && c !== CRACK && !hid[y * N + x] && seen[y * N + x]) { mp.fillStyle = c === DOOR ? '#f0b43c' : c === GATE ? '#4cc3e8' : c === NEST ? '#e0563f' : '#9a8f7c'; mp.fillRect(x * 2, y * 2, 2, 2); } } map.items.forEach((i, n) => { if (v.it[n] === '1' && seen[(i.y | 0) * N + (i.x | 0)] && !hid[(i.y | 0) * N + (i.x | 0)] && [0, 2, 5].includes(i.t)) { mp.fillStyle = i.t === 2 ? '#ffe03c' : i.t ? '#dfe7ea' : '#ff9d55'; mp.fillRect(i.x * 2 - 2, i.y * 2 - 2, 4, 4); } }); v.l.forEach(l => { if (l[1] === 2) { mp.fillStyle = '#ffe03c'; mp.fillRect(l[2] * 2 - 2, l[3] * 2 - 2, 4, 4); } }); map.buttons.forEach((b, n) => { if (v.bt[n] === '0' && seen[(b.y | 0) * N + (b.x | 0)]) { mp.fillStyle = Art.BC[b.k]; mp.fillRect(b.x * 2 - 2, b.y * 2 - 2, 4, 4); } }); map.portals.forEach((p, i) => { if (seen[p.y * N + p.x]) { mp.fillStyle = Art.PORT[i >> 1]; mp.fillRect(p.x * 2 - 1, p.y * 2 - 1, 4, 4); } }); if (v.tz) { mp.fillStyle = '#ffd34d'; mp.fillRect(v.tz[0] * 2 - 3, v.tz[1] * 2 - 3, 6, 6); } if (v.tz?.[3] || seen[(map.exit.y | 0) * N + (map.exit.x | 0)]) { mp.fillStyle = '#7fe0d0'; mp.fillRect(map.exit.x * 2 - 3, map.exit.y * 2 - 3, 6, 6); } v.h.forEach((h, i) => { if (h[8] !== 2) { mp.fillStyle = '#fff'; mp.fillRect(h[0] * 2 - 3, h[1] * 2 - 3, 6, 6); mp.fillStyle = Art.TEAM[i]; mp.fillRect(h[0] * 2 - 2, h[1] * 2 - 2, 4, 4); } }); }
   }

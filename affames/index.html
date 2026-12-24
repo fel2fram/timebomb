@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <title>Affamés</title>
-<meta name="claude:search" content="Jeu de donjon en 2D vue de dessus, en compétition à deux. On choisit un héros, on détruit les nids, on se dispute clés, vivres et or, on appuie sur des boutons, puis on rejoint la sortie. Neuf étages, chacun avec sa règle : portails, ver foreur, patinoire, marée, wagonnets. Étages et monstres générés au hasard. Seul, à deux sur un clavier, ou en ligne par lien. Dungeon crawler, hack and slash, roguelike, arcade.">
+<meta name="claude:search" content="Jeu de donjon en 2D vue de dessus, en compétition, de 1 à 10 joueurs. On choisit un héros, on détruit les nids, on se dispute clés, vivres et or, on appuie sur des boutons, puis on rejoint la sortie. Neuf étages, chacun avec sa règle : portails, ver foreur, patinoire, marée, wagonnets. Étages et monstres générés au hasard. Seul, à deux sur un clavier, ou jusqu’à dix en ligne par lien. Dungeon crawler, hack and slash, roguelike, arcade.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@700&family=Alegreya+Sans:wght@500;800&display=swap">
 <style>
@@ -16,15 +16,18 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}.main{back
 .hero{background:#1b1412d9;border-radius:10px;padding:6px 12px 8px;width:min(200px,100%);line-height:1.15;font-size:15px}
 .hero:nth-of-type(3){justify-self:end}
 .hero b{display:block;font:700 30px/1 "Grenze Gotisch",serif}.hero.low b{color:#ff7a66}
-.bar{height:6px;border-radius:3px;background:#0008;overflow:hidden;margin:3px 0 4px}.bar i{display:block;height:100%;background:var(--red)}#h1 .bar i{background:var(--blue)}
+.bar{height:6px;border-radius:3px;background:#0008;overflow:hidden;margin:3px 0 4px}.bar i{display:block;height:100%;background:var(--red)}.hero .bar i{background:var(--c,var(--red))}
+@media(max-width:520px){#ros{font-size:12px!important;padding:3px 6px 4px!important}}
+#ros{justify-self:end;background:#1b1412d9;border-radius:10px;padding:5px 9px 6px;width:min(190px,100%);font-size:14px;line-height:1.15}#ros div{display:grid;grid-template-columns:1fr auto;gap:0 6px;border-left:4px solid var(--c);padding:1px 0 2px 6px;margin-top:2px}#ros span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#ros b{color:var(--gold)}#ros i{grid-column:1/-1;height:3px;background:#0008;border-radius:2px;overflow:hidden}#ros i i{display:block;height:100%;background:var(--c)}#ros .no{opacity:.5}#ros .low span{color:#ff7a66}#etext{white-space:pre-line}
 #mid{text-align:center;background:#1b1412d9;border-radius:10px;padding:6px 12px;font-size:15px;line-height:1.25}#mid b{display:block;font:700 24px/1 "Grenze Gotisch",serif;color:var(--gold);white-space:nowrap}
 #map{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:112px;height:112px;border-radius:8px;opacity:.88;image-rendering:pixelated;pointer-events:none}
 body.t #map{left:auto;transform:none;bottom:auto;right:max(8px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 176px)}
+body.t.many #map{top:calc(env(safe-area-inset-top,0px) + 222px)}
 #tools{position:fixed;left:max(8px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 176px);display:flex;gap:6px}
 #tools button{min-height:44px;font-size:14px;padding:6px 10px;background:#1b1412b3;color:var(--ink)}
 .hero strong{display:block;font:700 21px/1.1 "Grenze Gotisch",serif;color:var(--gold);margin-top:3px}.hero em{font-style:normal}.hero.lead{box-shadow:0 0 0 2px var(--gold)}h2{font:700 36px/1 "Grenze Gotisch",serif;margin:0}
 .hero u{display:block;text-decoration:none;font-size:14px;line-height:1.2;color:#ffd98a}.hero u:empty{display:none}
-#aw{display:grid;gap:6px}#aw div{display:grid;grid-template-columns:1fr auto;gap:0 10px;background:#3a2b25;border-radius:8px;padding:8px 12px;line-height:1.25}#aw b{font:700 21px/1.1 "Grenze Gotisch",serif;color:var(--gold)}#aw i{font-style:normal;font-weight:800;color:var(--gold)}#aw i.no{color:#c9a99a}#aw span{grid-column:1/-1;font-size:15px}#aw .a0{box-shadow:inset 4px 0 0 var(--red)}#aw .a1{box-shadow:inset 4px 0 0 var(--blue)}
+#aw{display:grid;gap:6px}#aw div{display:grid;grid-template-columns:1fr auto;gap:0 10px;background:#3a2b25;border-radius:8px;padding:8px 12px;line-height:1.25}#aw b{font:700 21px/1.1 "Grenze Gotisch",serif;color:var(--gold)}#aw i{font-style:normal;font-weight:800;color:var(--gold)}#aw i.no{color:#c9a99a}#aw span{grid-column:1/-1;font-size:15px}#aw div{box-shadow:inset 4px 0 0 var(--c)}
 #sub{position:fixed;left:50%;transform:translateX(-50%);width:max-content;max-width:min(560px,calc(100% - 32px));bottom:calc(env(safe-area-inset-bottom,0px) + 130px);text-align:center;font-size:17px;line-height:1.3;background:#1b1412d9;border-radius:10px;pointer-events:none;padding:7px 14px;transition:opacity .4s}
 #msg{position:fixed;left:0;right:0;top:25%;text-align:center;font:700 clamp(26px,5vw,44px)/1.1 "Grenze Gotisch",serif;text-shadow:0 2px 0 #000,0 0 14px #000;pointer-events:none;padding:0 16px;transition:opacity .3s}
 #net{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 178px);text-align:center;font-size:15px;pointer-events:none;text-shadow:0 1px 3px #000}
@@ -51,22 +54,22 @@ body.t #sub{bottom:calc(env(safe-area-inset-bottom,0px) + 188px)}
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="pad" hidden><div id="stick"><i></i></div><button id="pot">Potion</button><button id="atk">Attaque</button></div>
-<div id="hud" hidden><div class="hero" id="h0"><span></span><b></b><div class="bar"><i></i></div><em></em><strong></strong><small></small><u></u></div><div id="mid"><b></b><span></span></div><div class="hero" id="h1"><span></span><b></b><div class="bar"><i></i></div><em></em><strong></strong><small></small><u></u></div></div>
+<div id="hud" hidden><div class="hero" id="h0"><span></span><b></b><div class="bar"><i></i></div><em></em><strong></strong><small></small><u></u></div><div id="mid"><b></b><span></span></div><div class="hero" id="h1"><span></span><b></b><div class="bar"><i></i></div><em></em><strong></strong><small></small><u></u></div><div id="ros" hidden></div></div>
 <canvas id="map" width="112" height="112" hidden></canvas>
-<div id="tools"><button id="quit" hidden>Menu</button><button id="snd">Son : oui</button></div>
+<div id="tools"><button id="quit" hidden>Menu</button><button id="inv" hidden>Inviter</button><button id="snd">Son : oui</button></div>
 <div id="net"></div><div id="msg" role="status"></div><div id="sub"></div>
 <div id="menu"><div id="card">
  <h1>Affamés</h1>
  <div id="home" style="display:grid;gap:12px">
-  <p id="lead">La faim te ronge à chaque seconde. Clés, vivres et or sont à qui les ramasse le premier. Le plus riche gagne, à condition de survivre. Tout au fond, au neuvième étage, dort le trésor du Roi affamé.</p>
+  <p id="lead">La faim te ronge à chaque seconde. Clés, vivres et or sont à qui les ramasse le premier. Le plus riche gagne, de 1 à 10 joueurs. Tout au fond, au neuvième étage, dort le trésor du Roi affamé.</p>
   <div id="cls"></div>
   <div class="go" id="gonew"><button class="main" id="online">Jouer en ligne</button><button id="solo">Jouer seul</button><button id="duo">À deux sur ce clavier</button></div>
   <div class="go" id="gojoin" hidden><button class="main" id="join">Rejoindre la partie</button></div>
   <p class="small" id="keys"></p>
  </div>
- <div id="wait" hidden><p id="wtext"></p><input id="link" readonly aria-label="Lien de la partie"><button class="main" id="share">Copier le lien</button><button id="alone">Commencer sans attendre</button><button id="cancel">Annuler</button></div>
+ <div id="wait" hidden><p id="wtext"></p><input id="link" readonly aria-label="Lien de la partie"><button id="share">Copier le lien</button><button class="main" id="alone">Commencer</button><button id="cancel">Annuler</button></div>
  <div id="shop" hidden><h2 id="shead"></h2><div id="aw"></div><p class="small" id="sinfo"></p><div id="shops"></div></div>
  <div id="end" hidden><h2 id="ehead"></h2><p id="etext"></p><p class="small" id="eplus"></p><button class="main" id="again">Rejouer</button><button id="back">Menu</button></div>
 </div></div>
-<script src="../config.js"></script><script src="vendor/peerjs.min.js"></script><script src="sim.js?v=6"></script><script src="regles.js?v=6"></script><script src="art.js?v=6"></script><script src="game.js?v=6"></script>
+<script src="../config.js"></script><script src="vendor/peerjs.min.js"></script><script src="sim.js?v=7"></script><script src="regles.js?v=7"></script><script src="art.js?v=7"></script><script src="game.js?v=7"></script>
 </body></html>
