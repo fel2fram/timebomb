@@ -84,7 +84,13 @@
   const direct = () => { if (qs.has('nop2p') || !window.Peer) throw 0; return window.Peer; };
   const closeNet = () => { const p = peer; peer = conn = null; guests.clear(); link = ''; p?.destroy(); buf = []; offset = null; pred = null; net(''); };
   const panel = id => { document.body.classList.toggle('sh', id === 'shop'); for (const p of ['home', 'wait', 'end', 'shop']) $(p).hidden = p !== id; $('menu').hidden = !id; if (id) letGo(); };
-  function wait(text, link) { panel('wait'); $('wtext').textContent = text; $('link').hidden = $('share').hidden = $('alone').hidden = !link; if (link) $('link').value = link; }
+  function wait(text, link) { panel('wait'); $('wtext').textContent = text; $('link').hidden = $('share').hidden = $('alone').hidden = !link; if (link) $('link').value = link; qr(link); }
+  // le lien en QR code, à scanner sur l'écran de l'hôte ; redessiné seulement quand il change
+  function qr(url) {
+    const e = $('qr'); e.hidden = !url || !self.qrcode; if (e.hidden || e.dataset.url === url) return;
+    const q = qrcode(0, 'M'); q.addData(url); q.make(); const n = q.getModuleCount(), z = 8, m = 4; e.width = e.height = (n + 2 * m) * z; e.dataset.url = url;
+    const k = e.getContext('2d'); k.fillStyle = '#fff'; k.fillRect(0, 0, e.width, e.height); k.fillStyle = '#14100f'; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) k.fillRect((x + m) * z, (y + m) * z, z, z);
+  }
   function host() {
     closeNet(); const c = Mots.code(), tok = peer = { ps: [], destroy() { this.ps.forEach(p => p.destroy()); } }; let opened = 0, fails = 0; wait('Ouverture de la partie…');
     const fail = () => { if (++fails > 1 && !opened && tok === peer && mode === 'menu') { closeNet(); wait(FAIL); } }, up = (p, tr) => { tok.ps.push(p);
@@ -108,7 +114,7 @@
   }
   // salon : l'hôte voit qui est là et lance quand il veut ; on peut encore arriver après
   function lobby() {
-    const L = present(); lobN = L.length; const n = lobN + 1; wait(lobN ? `${n} joueurs prêts : ${[cls[0], ...L.map(q => q.c)].map((c, i) => label(c, i) + (i ? '' : ' (toi)')).join(', ')}. ${n < MAX ? `Il reste ${MAX - n} place${MAX - n > 1 ? 's' : ''}.` : 'C’est complet.'}` : `Envoie ce lien à tes rivaux, jusqu’à ${MAX - 1}. Garde cette page ouverte.`, link);
+    const L = present(); lobN = L.length; const n = lobN + 1; wait(lobN ? `${n} joueurs prêts : ${[cls[0], ...L.map(q => q.c)].map((c, i) => label(c, i) + (i ? '' : ' (toi)')).join(', ')}. ${n < MAX ? `Il reste ${MAX - n} place${MAX - n > 1 ? 's' : ''}.` : 'C’est complet.'}` : `Fais scanner ce code à tes rivaux ou envoie-leur le lien, jusqu’à ${MAX - 1}. Garde cette page ouverte.`, link);
     $('alone').textContent = lobN ? `Commencer à ${n}` : 'Commencer sans attendre';
   }
   setInterval(() => { if (mode !== 'menu' || !link || !peer) return; if (present().length !== lobN) lobby(); for (const q of present()) q.k.send({ lob: lobN + 1, vr: VER }); }, 600);

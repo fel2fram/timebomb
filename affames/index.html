@@ -41,6 +41,7 @@ h1{font:700 58px/.9 "Grenze Gotisch",serif;margin:0;color:var(--gold)}p{margin:0
 .sh h1{display:none}.sh #card{width:min(720px,100%)}#shops{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))}#shops section{display:grid;gap:8px;align-content:start}h3{margin:0;font:700 25px/1.1 "Grenze Gotisch",serif;color:var(--gold)}
 .goods{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:7px}.goods button{display:grid;gap:1px;text-align:left;padding:8px 11px;background:#3a2b25;color:var(--ink);font-weight:500;font-size:14px;align-content:start}.goods b{font-size:17px}.goods b i{font-style:normal;color:var(--gold)}.goods em{font-style:normal;font-weight:800;color:var(--gold);font-size:16px}.goods button:not(:disabled):active{background:#5a4136}button:disabled{opacity:.45;cursor:default}.hero small{font-size:14px;opacity:.85}
 #link{width:100%;font:500 16px "Alegreya Sans",sans-serif;padding:12px;border:0;border-radius:8px;background:var(--ink);color:#2a1a14;user-select:text;-webkit-user-select:text}
+#qr{width:min(210px,60vw,46vh);justify-self:center;border-radius:10px;image-rendering:pixelated}
 #pad{position:fixed;inset:0;touch-action:none}
 body.t #sub{bottom:calc(env(safe-area-inset-bottom,0px) + 188px)}
 #stick{position:absolute;width:120px;height:120px;margin:-60px;border-radius:50%;background:#f3e6c81f;box-shadow:inset 0 0 0 3px #f3e6c855;pointer-events:none}#stick i{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:#f3e6c8b8}
@@ -50,6 +51,7 @@ body.t #sub{bottom:calc(env(safe-area-inset-bottom,0px) + 188px)}
 #pad .on{filter:brightness(1.35)}
 @media(min-width:520px){.go{grid-template-columns:1fr 1fr 1fr}.go>:only-child{grid-column:1/-1}}
 @media(max-height:480px){#card{padding:12px 16px;gap:7px}h1{font-size:36px}#cls canvas{width:42px;height:42px}#menu .small{display:none}#map{width:84px;height:84px}#msg{top:38%}body.t #sub,#sub{bottom:calc(env(safe-area-inset-bottom,0px) + 8px);max-width:44%;font-size:14px}}
+@media(max-height:480px) and (min-width:560px){#wait{grid-template-columns:auto 1fr}#wait>*{grid-column:2}#wait #qr{grid-column:1;grid-row:1/7;width:min(210px,58vh);align-self:center}}
 @media(max-width:520px){.hero{padding:5px 8px;font-size:13px}.hero b{font-size:25px}#mid{padding:5px 8px;font-size:13px}#mid b{font-size:19px}#card{padding:16px}#cls button{font-size:14px}}
 </style></head><body>
 <canvas id="c"></canvas>
@@ -67,9 +69,9 @@ body.t #sub{bottom:calc(env(safe-area-inset-bottom,0px) + 188px)}
   <div class="go" id="gojoin" hidden><button class="main" id="join">Rejoindre la partie</button></div>
   <p class="small" id="keys"></p>
  </div>
- <div id="wait" hidden><p id="wtext"></p><input id="link" readonly aria-label="Lien de la partie"><button id="share">Copier le lien</button><button class="main" id="alone">Commencer</button><button id="cancel">Annuler</button></div>
+ <div id="wait" hidden><p id="wtext"></p><canvas id="qr" role="img" aria-label="QR code du lien de la partie" hidden></canvas><input id="link" readonly aria-label="Lien de la partie"><button id="share">Copier le lien</button><button class="main" id="alone">Commencer</button><button id="cancel">Annuler</button></div>
  <div id="shop" hidden><h2 id="shead"></h2><div id="aw"></div><p class="small" id="sinfo"></p><div id="shops"></div></div>
  <div id="end" hidden><h2 id="ehead"></h2><p id="etext"></p><p class="small" id="eplus"></p><button class="main" id="again">Rejouer</button><button id="back">Menu</button></div>
 </div></div>
-<script src="../config.js"></script><script src="vendor/peerjs.min.js"></script><script src="../js/mots.js?v=1"></script><script src="sim.js?v=8"></script><script src="regles.js?v=8"></script><script src="art.js?v=8"></script><script src="game.js?v=9"></script>
+<script src="../config.js"></script><script src="vendor/peerjs.min.js"></script><script src="vendor/qrcode.js"></script><script src="../js/mots.js?v=1"></script><script src="sim.js?v=8"></script><script src="regles.js?v=8"></script><script src="art.js?v=8"></script><script src="game.js?v=10"></script>
 </body></html>
