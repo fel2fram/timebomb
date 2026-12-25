@@ -71,6 +71,8 @@ Donjon en compétition, de 1 à 10 joueurs, neuf étages jusqu'au trésor du Roi
 - L'hôte lance la partie depuis le salon ; on peut arriver ou revenir en route avec le même lien.
 - Étage 1 sans règle, étages 2 à 6 avec une règle tirée au sort parmi dix, étages 7 et 8 avec deux règles déjà vues, étage 9 : le casse.
 - `sim.js` : cartes, monstres, pièges, combat ; `regles.js` : règles d'étage, armes, murs fissurés, objet maudit, remise des prix ; `art.js` : dessins ; `game.js` : affichage, commandes, réseau.
+- `bestiaire.js` : dessins des créatures (les aliments du garde-manger) et du mobilier. Leurs réglages sont dans `BEASTS` et les plans de salles dans `PLANS`, en haut de `sim.js`.
+- Sauvegarde : chaque joueur garde le début de l'étage dans son navigateur ; n'importe lequel peut relancer la partie avec le même code.
 - Tests : `node test/affames.test.mjs`.
 
 ## Codes de partie
