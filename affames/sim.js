@@ -279,9 +279,13 @@
         this.fx('myst', b.x, b.y, i * 10 + ev.indexOf(e));
       }
     }
+    // quelqu'un, même à terre, dans la salle fermée par cette grille (e = marge pour compter aussi le seuil)
+    inside(gi, e = 1.5) { const G = this.map.gates[gi]; return this.heroes.some(h => h.st !== 2 && h.x > G.x - e && h.x < G.x + G.w + e && h.y > G.y - e && h.y < G.y + G.h + e); }
     stepGates(dt) {
+      // filet de sécurité : une grille ou une porte fermée avec quelqu'un derrière s'ouvre, quelle que soit la façon dont il est entré
+      this.map.gates.forEach((q, gi) => { if (this.doors.some(d => d.g === gi && d.on) && this.inside(gi, 0)) { this.openGate(gi); if (q.k === 2) this.gt[gi] = .01; } });
       this.gt.forEach((t, gi) => { if (t <= 0) return; this.gt[gi] = t - dt; if (t - dt > 0) return; const G = this.map.gates[gi];
-        if (this.live.some(h => h.x > G.x - 1.5 && h.x < G.x + G.w + 1.5 && h.y > G.y - 1.5 && h.y < G.y + G.h + 1.5)) { this.gt[gi] = .01; return; } // jamais refermée sur un héros
+        if (this.inside(gi)) { this.gt[gi] = .01; return; } // jamais refermée sur un héros
         for (const d of this.doors) if (d.g === gi) { d.on = 1; this.map.g[d.y * N + d.x] = GATE; for (const m of this.mons) if (Math.abs(m.x - d.x - .5) < .5 + m.r && Math.abs(m.y - d.y - .5) < .5 + m.r) this.hurtMon(m, 1e6); }
         this.map.buttons.forEach((b, n) => { if (b.g === gi) this.btn[n] = 0; }); this.fx('door', G.x + G.w / 2, G.y + G.h / 2); });
     }

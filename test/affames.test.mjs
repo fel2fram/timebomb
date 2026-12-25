@@ -42,6 +42,11 @@ for (const how of ['coup', 'potion', 'marteau']) { const G = floor([]), h = G.he
 // 11. les titres honteux ne rapportent rien ; toute arme touche de loin
 { const G = floor([]); G.heroes[1].s.trap = 9; G.heroes[1].s.ouch = 900; G.openShop(); assert(G.aw.length && G.aw.every(q => q[3] === 0)); }
 for (const w of [0, 1, 2, 3, 4]) { const G = floor([]), [h, b] = G.heroes, o = G.map.rooms.find(o => o.w > 8 && ![...G.map.traps, ...G.map.blocks].some(t => t.y === o.cy)) || G.map.sr; G.items.forEach(i => i.on = 0); G.map.saws = []; h.x = o.x + .7; h.y = b.y = o.cy + .5; b.x = h.x; h.inv = b.inv = 99; h.ld = [1, 0]; h.a = 0; G.grabWeapon(h, w); const m = G.spawn(0, h.x + 4, h.y); m.hp = m.max = 1e4; const x = m.x; h.inp = { x: 0, y: 0, a: 1, p: 0 }; for (let i = 0; i < 24; i++) { m.x = x; m.y = h.y; h.a = 0; G.step(); } assert(m.hp < 1e4, 'arme sans portée : ' + S.WEAP[w].name); }
+// 11 bis. une grille ne se referme jamais sur quelqu'un, debout ou à terre, mais se referme une fois la salle vide
+for (const [rules, k] of [[[], 2], [[R.TIDE], 3]]) for (const st of [0, 1]) { const at2 = G => G.map.gates.findIndex(q => q.k === k && q.o !== G.map.er), G = floor(rules, 4, G => at2(G) >= 0), gi = at2(G), q = G.map.gates[gi], [a, b] = G.heroes, shut = () => G.doors.some(d => d.g === gi && d.on);
+  G.map.saws = []; G.map.slits = []; const n = G.map.buttons.findIndex(z => z.g === gi); if (k === 2) G.press(G.map.buttons[n], n, a); else G.openGate(gi);
+  const put = dedans => { for (const h of [a, b]) { h.hp = h.max; h.inv = 9; h.x = dedans ? q.x + q.w / 2 : G.map.start.x; h.y = dedans ? q.y + q.h / 2 : G.map.start.y; } b.st = dedans ? st : 0; };
+  for (let i = 0; i < 1800; i++) { put(true); G.step(); G.ev = []; assert(!shut(), 'enfermé'); } let ferme = 0; for (let i = 0; i < 1800; i++) { put(false); G.step(); G.ev = []; ferme ||= shut(); } assert(ferme, 'la grille doit se refermer une fois vide'); }
 console.log('affamés : ok');
 // 12. dix joueurs : départ hors des murs, cadre commun, joueur inactif emmené, sortie à la majorité, onzième place reprise à un absent
 {

@@ -207,7 +207,7 @@
     if (h(ICE)) for (const a of L) for (const b of L) if (a.i < b.i) { const dx = b.x - a.x, dy = b.y - a.y, d = hyp(dx, dy); if (d < .62 && d > .01 && !(a.bp > this.t)) { a.bp = this.t + .4; const v = ((a.vx - b.vx) * dx + (a.vy - b.vy) * dy) / d; if (v > 1) { a.vx -= dx / d * v * 1.3; a.vy -= dy / d * v * 1.3; b.vx += dx / d * v * 1.6; b.vy += dy / d * v * 1.6; this.fx('choc', (a.x + b.x) / 2, (a.y + b.y) / 2); } } }
     if (h(TIDE)) {
       const up = this.level() > .5; if (up !== this.wasUp) { this.wasUp = up; this.fx('maree', L[0]?.x ?? 0, L[0]?.y ?? 0, up ? 1 : 0); }
-      this.map.gates.forEach((q, gi) => { if (q.k !== 3) return; const shut = this.doors.some(d => d.g === gi && d.on); if (up && shut) this.openGate(gi); else if (!up && !shut && !this.wormed) { const busy = L.some(h => this.doors.some(d => d.g === gi && Math.abs(d.x + .5 - h.x) < .85 && Math.abs(d.y + .5 - h.y) < .85)); if (!busy) for (const d of this.doors) if (d.g === gi) { d.on = 1; g[at(d.x, d.y)] = GATE; } } });
+      this.map.gates.forEach((q, gi) => { if (q.k !== 3) return; const shut = this.doors.some(d => d.g === gi && d.on); if (up && shut) this.openGate(gi); else if (!up && !shut && !this.wormed) { if (!this.inside(gi)) for (const d of this.doors) if (d.g === gi) { d.on = 1; g[at(d.x, d.y)] = GATE; } } });
       for (const m of this.mons) if (m.t !== 4 && this.wet(m)) { m.hp -= m.max * .11 * dt; if (m.hp <= 0) this.hurtMon(m, 1, null); } for (const q of L) if (this.wet(q) && q.ride < 0) { q.hp -= 9 * dt; q.s.wet += dt; }
     }
     for (const q of this.heroes) { q.rl = Math.max(0, (q.rl || 0) - dt); if (q.px || q.py) { if (!q.st) S.slide(g, q, q.px * dt, q.py * dt, .3); q.px *= .82; q.py *= .82; if (Math.abs(q.px) + Math.abs(q.py) < .2) q.px = q.py = 0; } }
